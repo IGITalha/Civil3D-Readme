@@ -1,0 +1,36 @@
+# This repo is public on GitHub.
+# LISP routines ARE pushed. Drawings, client jobs, manuals and
+# AutoCAD temp files are not.
+
+# Drawings (anywhere in the repo)
+*.dwg
+*.dwt
+*.dxf
+
+# Client job drawings, plans and test copies (production data)
+Practice Job/
+
+# Third-party binary library (not our LISP)
+DOSLib/
+
+# Company manuals
+*Drafting Procedure*.pdf
+
+# Scratch drawings
+base test.*
+
+# AutoCAD temp / lock / backup files
+*.bak
+*.dwl
+*.dwl2
+*.sv$
+*.ac$
+plot.log
+
+# Editor / OS clutter
+.vscode/
+Thumbs.db
+desktop.ini
+
+# AutoCAD console crash reports
+ErrorReports/
