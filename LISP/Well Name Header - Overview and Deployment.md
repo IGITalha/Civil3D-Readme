@@ -1,6 +1,6 @@
 # WNH: Overview and Deployment
 
-This page explains **what WNH is for and how to roll it out**. For the detail of each step, layer and setting, see [Well Name Header.md](Well%20Name%20Header.md). For the official naming rules, see [Well-Naming-Rules.md](../Well-Naming-Rules.md). Decisions made along the way are in [DECISIONS.md](../DECISIONS.md).
+This page explains **what WNH is for and how to roll it out**. For the detail of each step, layer and setting, see [Well Name Header.md](Well%20Name%20Header.md). For the official naming rules, see [Well-Naming-Rules.md](../Well-Naming-Rules.md). Decisions made along the way are in [DECISIONS.md](../DECISIONS.md). Testing status, real-job scenarios and parked fixes: [WNH: Testing, Scenarios and Next Changes](https://claude.ai/artifact/FqNWfomgAN49AEJQFwGeg8).
 
 ---
 
@@ -66,6 +66,7 @@ One `U` undoes the whole thing.
 |---|---|
 | Operator property still `OPERATOR` | "Operator abbreviation (e.g. CVE, TOURMALINE):" |
 | Strike Area still `STRIKE` and the lookup finds nothing | "Field / Strike Area name or abbreviation:" (lists nearby areas as a hint) |
+| A bottom hole is in a section split between two strike areas (and page 1 hasn't picked one yet) | Lists them as 1, 2 … and asks "Which strike area for the bottom hole(s) in Sec 31-60-3? [1-2] <1>:". Asked once per section. |
 | Fresh drawing (Sur LS = `X`) | "Well type [HZ/DD/Vertical] <HZ>:" |
 | Several page 1 layouts (fresh template) | "Which one gets the well names? [1-n] <1>:" |
 | Always | The window: set the order, then **Write to page 1** or **Cancel** |
@@ -95,6 +96,8 @@ One `U` undoes the whole thing.
 2. Add that folder to the support path: **Options → Files → Support File Search Path → Add**. Also add it to **Trusted Locations** if AutoCAD warns when loading.
 3. `APPLOAD` → **Startup Suite → Contents → Add** → `Well Name Header.lsp`. It loads in every drawing from then on.
 4. Open a **copy** of a job, type `WNH`, and check the Notes box says "Strike areas looked up … (date)".
+
+If WNH can't find the `.txt` (support path, the `.lsp` folder or O:), it opens a file picker once and remembers the choice for that Windows user, under `HKCU\Software\Integrated Geomatics\WNH`.
 
 ### 6.3 Option B: everyone (shared drive), *not done yet; needs approval*
 

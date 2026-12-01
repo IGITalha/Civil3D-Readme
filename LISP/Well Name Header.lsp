@@ -119,7 +119,7 @@
   ) ;_ end of defun
 
   (setvar "CMDECHO" 0)
-  (setq *wnh-strike-file* nil *wnh-page1* nil)
+  (setq *wnh-strike-file* nil *wnh-page1* nil *wnh-split-pick* nil)
   (wnh-ensure-props)
 
   ;; Show the names in a dialog: reorder with Move Up / Down, then Write or
@@ -248,13 +248,37 @@
 	prev (cdr (assoc skey smap))
   ) ;_ end of setq
   (cond	((= (length look) 1) (list (car look)))
-	(look
-	 (list (if (member prev look) prev (car look))
-	       (strcat "Sec " skey " is split between " (wnh-join look)
-		       " - check the strike area map; fix the name on page 1 if needed"
-		       " (WNH keeps it next time)")))
+	((and look (member prev look))			; page 1 already picked one
+	 (list prev (strcat "Sec " skey " is split between " (wnh-join look) " - kept " prev " from page 1")))
+	(look						; ask once per section
+	 (list (wnh-pick-split skey look)
+	       (strcat "Sec " skey " is split between " (wnh-join look) " - check the strike area map")))
 	(prev (list prev))
 	(T (list strike))
+  ) ;_ end of cond
+) ;_ end of defun
+
+;;; A section split between strike areas: ask which one, once per section
+;;; per run (several wells can end in the same section). Numbered, because
+;;; many abbreviations have spaces (BISON LK). Enter = the first.
+(defun wnh-pick-split (skey look / done n i)
+  (cond	((cdr (assoc skey *wnh-split-pick*)))
+	(WNH_TEST_PROPS (car look))			; headless tests: no prompt
+	(T
+	 (setq i 0)
+	 (princ (strcat "\nSection " skey " is split between strike areas (see Job Info\\Strike Area.pdf):"))
+	 (foreach a look (princ (strcat "\n  " (itoa (setq i (1+ i))) " = " a)))
+	 (while (not done)
+	   (initget 6)					; no 0 or negatives
+	   (setq n (getint (strcat "\nWhich strike area for the bottom hole(s) in Sec " skey
+				   "? [1-" (itoa (length look)) "] <1>: ")))
+	   (cond ((null n) (setq n 1 done T))
+		 ((<= n (length look)) (setq done T))
+		 (T (princ "\nType one of the numbers above."))
+	   ) ;_ end of cond
+	 ) ;_ end of while
+	 (setq *wnh-split-pick* (cons (cons skey (nth (1- n) look)) *wnh-split-pick*))
+	 (nth (1- n) look))
   ) ;_ end of cond
 ) ;_ end of defun
 
@@ -730,6 +754,17 @@
 ;;; WNH looks for it, in order: WNH_STRIKE_FILE, the support path / drawing
 ;;; folder, the folder that Well Name Header.lsp is found in, the O: copy.
 
+;;; Not found anywhere: ask once, then remember it for this Windows user
+;;; (registry), so it's never asked again on this PC.
+(setq WNH_REG_KEY "HKEY_CURRENT_USER\\Software\\Integrated Geomatics\\WNH")
+(defun wnh-pick-strike-file (/ f)
+  (if (and (not WNH_TEST_PROPS)
+	   (setq f (getfiled "Where is \"Well Name Header - Strike Areas.txt\"? (asked once)"
+			     "Well Name Header - Strike Areas.txt" "txt" 0)))
+    (progn (vl-registry-write WNH_REG_KEY "StrikeFile" f) f)
+  ) ;_ end of if
+) ;_ end of defun
+
 (defun wnh-strike-file (/ f)
   (if (null *wnh-strike-file*)
     (setq *wnh-strike-file*
@@ -738,6 +773,8 @@
 		 ((if (setq f (findfile "Well Name Header.lsp"))
 		    (findfile (strcat (vl-filename-directory f) "\\Well Name Header - Strike Areas.txt"))))
 		 ((findfile "O:/IGI/Cad Support/Visual LISP Development/Well Name Header - Strike Areas.txt"))
+		 ((if (setq f (vl-registry-read WNH_REG_KEY "StrikeFile")) (findfile f)))	; picked before
+		 ((wnh-pick-strike-file))
 		 ("")					; not found - don't search again
 	   ) ;_ end of cond
     ) ;_ end of setq

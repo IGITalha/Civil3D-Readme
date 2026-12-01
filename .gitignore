@@ -34,3 +34,13 @@ desktop.ini
 
 # AutoCAD console crash reports
 ErrorReports/
+
+# Page 1 doc: the Word/PDF output and client screenshots stay local (client plans)
+Page 1 Automation - Standards and Scenarios.docx
+Page1 Automation.pdf
+~$*
+tools/page1-doc/img/s_*.png
+tools/page1-doc/img/*.html
+tools/page1-doc/img/list.txt
+tools/page1-doc/node_modules/
+tools/page1-doc/package-lock.json

@@ -1,0 +1,8 @@
+{
+  "name": "page1-doc",
+  "private": true,
+  "description": "Builds the Page 1 Automation standards document (Word)",
+  "dependencies": {
+    "docx": "9.16.2"
+  }
+}
