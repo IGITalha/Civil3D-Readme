@@ -345,7 +345,10 @@
 	  (list	(list "Total"
 		      (igl-rtos nTotalAreaHa 2 3)
 		      (igl-rtos nConvAreaAc 2 2)
-		      (igl-rtos nTotalLength 2 0)
+		      (if (> nTotalLength 0.0)
+			(igl-rtos nTotalLength 2 0)
+			"-"							; no lengths at all: blank, not 0
+		      ) ;_ end of if
 		) ;_ end of list
 	  ) ;_ end of list
   ) ;_ end of append
