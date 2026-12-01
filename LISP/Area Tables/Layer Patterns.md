@@ -2,6 +2,8 @@
 
 Why ARTS sometimes misses road widths, stockpiles and extensions, and what the drawings actually contain. Based on 8 copied drawings in `Practice Job/Area Tables Test/` (23022 R9, 23033 R2, 26099, 26133 R2, 26164, 26182 R3, 26335, 26345). Nothing on W: was opened.
 
+Proposal for Chase (problems, layer standard, scenarios, decisions): [Area Tables: Problems and Proposed Layer Standard](https://claude.ai/artifact/Mo3KhAs6sAGnNtozRrUQkQ).
+
 Drafter-facing guide written from these findings: [ARTS: How to Get the Area Tables Right](https://claude.ai/artifact/455aRdmcacbqsee6sTdLsZ).
 
 ## What the drafters told us (user, 2026-11-30)
