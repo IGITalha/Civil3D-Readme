@@ -7,39 +7,43 @@
 ;;;     e.g.  CVE 100 HZ BERLRW 5-18-59-24
 ;;;
 ;;; Where the pieces come from:
-;;;   Operator, HZ or DD, Strike Area  -> drawing properties (DWGPROPS)
-;;;   Wells                            -> "Drill Path" polylines: the end at
-;;;                                       the pad is the well centre, the other
-;;;                                       end is the bottom hole
+;;;   Operator, Strike Area            -> drawing properties (DWGPROPS)
+;;;   Wells (2026-12-03, DECISIONS A21) -> the drafter picks each new well
+;;;                                       centre in page 1 order (only the
+;;;                                       pick layers are shown); WNH follows
+;;;                                       the "Drill Path" pieces from it to
+;;;                                       the bottom hole. No path = asked
+;;;                                       "Vertical, or is the path missing?"
+;;;   HZ / DD (A22)                    -> asked once for the wells with a
+;;;                                       path; Change Type in the window
 ;;;   LS, Sec, Twp, Rge, Mer           -> worked out from the "10-Section Labels"
 ;;;                                       (section number over 59-24-5 at each
 ;;;                                       section centre), LSD by 4 x 4 split
 ;;;   Existing wells on the pad        -> AER survey lines ("ERCB Wells -
 ;;;   (clients with Existing = T)         Directional_Lines") starting on the
-;;;                                       pad; listed under the new ones, black
-;;;   UWI                              -> nearby "Bottom Hole 102/5-18" label or
-;;;                                       (not the UWI property); wells ending
-;;;                                       in the same LSD get 100, 102, 103...
-;;;                                       (existing wells first)
+;;;                                       pad; the drafter picks the ones to
+;;;                                       list, in order; black on page 1
+;;;   UWI                              -> a "Bottom Hole 102/5-18" label for the
+;;;                                       same LS-SEC (not the UWI property);
+;;;                                       wells ending in the same LSD get
+;;;                                       100, 102, 103... (existing first)
 ;;;   Strike area per well             -> looked up from the bottom hole
 ;;;                                       section in "Well Name Header -
 ;;;                                       Strike Areas.txt" (AER order data,
 ;;;                                       field wins); property if not found
-;;;   Line order                       -> Move Up / Down in the dialog;
-;;;                                       listed as on page 1 when every well
-;;;                                       is already there; else new wells in
-;;;                                       the ELEVATIONS note order (else
-;;;                                       wellhead north to south), then
-;;;                                       existing wells
-;;; Fallbacks: no drill paths -> "Bottom Hole" labels (Twp/Rge from ATS
-;;; quarter labels or BH props); nothing at all -> one line from BH props.
+;;;   Line order                       -> the pick order (new wells, then the
+;;;                                       picked existing ones); Move Up / Down
+;;;                                       in the dialog to adjust
+;;; No guessing: no section labels, no picks, or a missing path -> WNH stops
+;;; and page 1 is not changed. (The old BH-property fallback is gone.)
 ;;;
-;;; Warnings in the list: point within 25 m of an LSD line, drawing label
-;;; disagrees, AER bottom hole already in the LSD (UWI may need 102), well
-;;; centres in more than one LS.
+;;; Warnings in the list: point within 25 m of an LSD line, a label for
+;;; another LS-SEC near a bottom hole, AER bottom hole already in the LSD
+;;; (UWI may need 102), well centres in more than one LS.
 ;;;
-;;; Usage: type WNH (from any tab). A dialog lists the names with any notes;
-;;; use Move Up / Move Down to change the order, then Write to page 1.
+;;; Usage: type WNH (from any tab). Pick the wells, answer the type question,
+;;; then a dialog lists the names with any notes: Move Up / Move Down,
+;;; Change Type, then Write to page 1.
 ;;; It finds page 1 by itself: the "PLAN SHOWING ..." title that sits on the
 ;;; sheet of a layout, and the big name lines straight under it. Those are
 ;;; replaced in the same style/spot, the lines underneath (WELL(S) ...
@@ -66,6 +70,13 @@
 (setq WNH_PATH_LAYER "Drill Path")		; well centre -> bottom hole polylines
 (setq WNH_SECTION_LAYER "10-Section Labels")	; "18" over "59-24-5" at section centres
 (setq WNH_EDGE_WARN 25.0)			; warn if a point is this close (m) to an LSD line
+(setq WNH_WC_LAYER "Topo-WC-Symbols")		; well centre / wellhead / heel symbols
+(setq WNH_JOIN_TOL 0.5)				; path pieces meet within this (m); 0.00 on the tester jobs
+;;; Layers left on while the drafter picks the wells; everything else is
+;;; turned off for the pick and put back afterwards.
+(setq WNH_PICK_LAYERS
+  '("0" "Drill Path" "Drill Path Text" "Topo-WC-Symbols" "10-Section Labels"
+    "LSD-Lines & Labels" "ERCB Wells - Directional_Lines" "well_bore"))
 
 ;;; ---- Clients ----------------------------------------------------------------
 ;;; One line per client. The Operator drawing property is matched against the
@@ -109,26 +120,43 @@
 
 ;;;=============================================================================
 ;;; Main command
-(defun c:WNH (/ *error* wells names ss msg res)
+(defun c:WNH (/ *error* wells names ss msg res secs picks)
   (defun *error* (msg)
     (if	(not (wcmatch (strcase msg) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nWNH error: " msg))
     ) ;_ end of if
+    (wnh-pick-cleanup)
+    (wnh-back-to-tab)
     (command-s "_.UNDO" "_END")
     (princ)
   ) ;_ end of defun
 
   (setvar "CMDECHO" 0)
-  (setq *wnh-strike-file* nil *wnh-page1* nil *wnh-split-pick* nil)
+  (setq *wnh-strike-file* nil *wnh-page1* nil *wnh-split-pick* nil *wnh-tab0* (getvar "CTAB"))
   (wnh-ensure-props)
 
-  ;; Show the names in a dialog: reorder with Move Up / Down, then Write or
+  ;; The drafter picks the wells, in page 1 order (DECISIONS A21)
+  (if (null (setq secs (wnh-section-labels)))
+    (progn (alert (strcat "No section labels found (layer " WNH_SECTION_LAYER " in Model)."
+			  "\nWNH needs them to work out each well's LS-SEC-TWP-RGE."))
+	   (exit))
+  ) ;_ end of if
+  (setq picks (wnh-pick-wells secs))
+  (wnh-pick-cleanup)
+  (if (null (car picks))
+    (progn (wnh-back-to-tab) (princ "\nNo wells picked - page 1 not changed.") (exit))
+  ) ;_ end of if
+  (if (null (setq picks (wnh-ask-types picks)))
+    (progn (wnh-back-to-tab) (exit))			; a well's path is missing
+  ) ;_ end of if
+
+  ;; Show the names in a dialog: Move Up / Down, Change Type, then Write or
   ;; Cancel. If the dialog can't open, fall back to an alert + command line.
-  (setq	wells (wnh-get-wells)
+  (setq	wells (wnh-get-wells picks secs)
 	msg   (wnh-report wells)
 	res   (if WNH_TEST_PROPS 'nodlg (wnh-order-dialog wells))
   ) ;_ end of setq
-  (cond	((null res) (princ "\nWNH cancelled - page 1 not changed.") (exit))
+  (cond	((null res) (wnh-back-to-tab) (princ "\nWNH cancelled - page 1 not changed.") (exit))
 	((= res 'nodlg)
 	 (if (not WNH_TEST_PROPS)
 	   (alert (strcat "Well names for page 1:\n" msg
@@ -173,64 +201,592 @@
 
 
 ;;;=============================================================================
-;;; Build the list of wells, in page order.
-;;; Each well: (name twpRgeFromProps warnings surfaceLegal bhLegal existing)
-;;;   legal = (ls sec twp rge mer), nil when not worked out from the drawing
+;;; Build the list of wells from the drafter's picks, in the order picked.
+;;; picks = (news exists padType) from wnh-ask-types:
+;;;   news   ((wellCentre bottomHole hasPath type) ...)  new wells, page 1 order
+;;;   exists (surfacePoint ...)                          existing wells to list
+;;; Existing wells on the pad (AER survey lines) always count for 100/102;
+;;; only the picked ones are listed, and only for clients with Existing = T.
 ;;;
-;;; Sources, best first:
-;;;   1. Drill Path polylines + section labels (fully automatic), plus the
-;;;      existing wells on the pad (AER survey lines) for clients with Existing = T
-;;;   2. "Bottom Hole 100/5-18" labels
-;;;   3. BH drawing properties (one well)
+;;; Each well returned: (name twpRgeFromProps warnings surfaceLegal bhLegal
+;;;                      existing nameParts type hasPath)
+;;;   legal = (ls sec twp rge mer); nameParts = (op uwi strike loc), kept so
+;;;   the window can rebuild the name when the type is changed.
 ;;; Strike area: looked up per bottom hole section (wnh-strike-for).
-(defun wnh-get-wells (/ op typ strike paths secs bhs ats out tr fromProps smap s sl)
+(defun wnh-get-wells (picks secs / op strike paths news olds k bhs out tr smap sl uwi loc)
   (setq	op     (wnh-prop "Operator")
-	typ    (wnh-prop "HZ or DD")
 	strike (car (wnh-check-strike (wnh-prop "Strike Area")))	; full name -> AER abbreviation
-	paths  (wnh-drill-paths)
-	secs   (wnh-section-labels)
+	paths  (mapcar (function (lambda (n) (list (car n) (cadr n)))) (car picks))
 	*wnh-header* (wnh-header-texts)
 	smap   (wnh-header-strikes *wnh-header*)
+	k      0
   ) ;_ end of setq
 
-  (cond
-    ((and paths secs)
-     ;; Existing wells always count for 100/102 numbering; they're only
-     ;; listed on page 1 for clients with Existing = T
-     (setq bhs (wnh-assign-uwis (append (wnh-wells-from-paths paths secs)
-					(wnh-existing-wells paths secs))
-				secs))
-     (if (not (wnh-client-opt op 2))
-       (setq bhs (vl-remove-if (function (lambda (w) (nth 10 w))) bhs))
-     ) ;_ end of if
-     (setq bhs (wnh-order-wells bhs)))
-    ((setq bhs (wnh-get-bottom-holes))
-     (setq bhs (wnh-order-wells bhs)))
-    (T
-     (setq bhs (list (list "" (wnh-prop "UWI") (wnh-prop "BH LS") (wnh-prop "BH Sec")
-			   (wnh-prop "BH Twp") (wnh-prop "BH Rge") '(0.0 0.0 0.0)))))
-  ) ;_ end of cond
-
-  (setq ats (if (not (and paths secs)) (wnh-get-ats-labels)))
-  (foreach bh bhs	; bh = (key uwi ls sec twp rge point [warnings sur bhLegal existing surPoint])
-    (setq fromProps nil)
-    (cond ((and (nth 4 bh) (nth 5 bh)) (setq tr (list (nth 4 bh) (nth 5 bh))))
-	  ((and ats (setq tr (wnh-twp-rge-at (nth 6 bh) ats))))
-	  (T (setq tr (list (wnh-prop "BH Twp") (wnh-prop "BH Rge")) fromProps T))
-    ) ;_ end of cond
-    (setq sl (wnh-strike-for bh tr strike smap)
-	  s  (car sl)
+  ;; New wells, tagged with (type pickOrder hasPath)
+  (setq	news (mapcar (function (lambda (w n) (append w (list (nth 3 n) (setq k (1+ k)) (nth 2 n)))))
+		     (wnh-wells-from-paths paths secs)
+		     (car picks))
+	k    1000
+  ) ;_ end of setq
+  ;; Existing wells: picked ones get their pick order, the rest just count
+  (foreach w (wnh-existing-wells paths secs)
+    (setq olds (append olds
+		       (list (append w (list (caddr picks)
+					     (if (vl-some (function (lambda (p) (< (distance p (nth 11 w)) 0.5)))
+							  (cadr picks))
+					       (setq k (1+ k)))
+					     T))))
     ) ;_ end of setq
-    (setq out (cons (list (wnh-build-name op (cond ((nth 1 bh)) ("100")) typ s
-					  (strcat (nth 2 bh) "-" (nth 3 bh) "-" (car tr) "-" (cadr tr)))
-			  fromProps
+  ) ;_ end of foreach
+  (setq bhs (wnh-assign-uwis (append news olds) secs))
+  (setq bhs (vl-remove-if-not
+	      (function (lambda (w) (or (not (nth 10 w)) (and (nth 13 w) (wnh-client-opt op 2)))))
+	      bhs))
+  (setq bhs (vl-sort bhs (function (lambda (a b) (< (nth 13 a) (nth 13 b))))))
+
+  ;; bh = (key uwi ls sec twp rge point warnings sur bhLegal existing surPoint type order hasPath)
+  (foreach bh bhs
+    (setq tr  (list (nth 4 bh) (nth 5 bh))
+	  sl  (wnh-strike-for bh tr strike smap)
+	  uwi (cond ((nth 1 bh)) ("100"))
+	  loc (strcat (nth 2 bh) "-" (nth 3 bh) "-" (car tr) "-" (cadr tr))
+    ) ;_ end of setq
+    (setq out (cons (list (wnh-build-name op uwi (nth 12 bh) (car sl) loc)
+			  nil
 			  (append (nth 7 bh) (cdr sl))
 			  (nth 8 bh)
 			  (nth 9 bh)
-			  (nth 10 bh))
+			  (nth 10 bh)
+			  (list op uwi (car sl) loc)
+			  (nth 12 bh)
+			  (nth 14 bh))
 		    out))
   ) ;_ end of foreach
   (reverse out)
+) ;_ end of defun
+
+
+;;;=============================================================================
+;;; Picking the wells (DECISIONS A21 / A22)
+;;;
+;;; Only the WNH_PICK_LAYERS are shown. The drafter clicks each new well centre
+;;; in page 1 order (a number appears by each), then, for clients that list
+;;; existing wells, each existing wellhead to list. WNH follows the drill path
+;;; from each picked well centre, piece by piece, to its bottom hole. All
+;;; layers are put back afterwards, also on Esc.
+;;;
+;;; Returns (news exists): news = ((wellCentre bottomHole hasPath) ...),
+;;; exists = (surfacePoint ...). Headless tests set WNH_TEST_PICKS to
+;;; (newPoints existingPoints) instead of clicking.
+
+;;; Drill Path pieces: one vertex list (2D) per LINE / LWPOLYLINE
+(defun wnh-path-pieces (/ ss i e v lst)
+  (if (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE,LINE") (cons 8 WNH_PATH_LAYER) '(410 . "Model"))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+	(setq e (entget (ssname ss i)) i (1+ i)
+	      v (wnh-ent-verts e))		; same lists as a click gives (wnh-click-wc)
+	(if (and (cdr v) (> (distance (car v) (last v)) WNH_JOIN_TOL))
+	  (setq lst (cons v lst))
+	) ;_ end of if
+      ) ;_ end of while
+    ) ;_ end of progn
+  ) ;_ end of if
+  (reverse lst)
+) ;_ end of defun
+
+;;; Well symbols on WNH_WC_LAYER: ((point state) ...). state is the dynamic
+;;; block's visibility ("Placed WC", "Found WH", "Heel" ...) or "".
+(defun wnh-wc-symbols (/ ss i e lst)
+  (if (setq ss (ssget "_X" (list '(0 . "INSERT") (cons 8 WNH_WC_LAYER) '(410 . "Model"))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+	(setq e	  (entget (ssname ss i))
+	      i	  (1+ i)
+	      lst (cons (list (wnh-2d (wnh-dxf 10 e)) (wnh-block-state e)) lst)
+	) ;_ end of setq
+      ) ;_ end of while
+    ) ;_ end of progn
+  ) ;_ end of if
+  lst
+) ;_ end of defun
+
+;;; Visibility state of a dynamic block reference, read from its extension
+;;; dictionary (works without COM, so also in headless tests)
+(defun wnh-block-state (e)
+  (cond ((if (assoc 360 e) (wnh-vis-walk (cdr (assoc 360 e)) 0))) (""))	; (and ...) would give T
+) ;_ end of defun
+
+(defun wnh-vis-walk (en depth / ed prev res)
+  (setq ed (entget en))
+  (foreach g ed
+    (if (and (= (car g) 1) prev (wcmatch (strcase prev) "VISIBILITY*")) (setq res (cdr g)))
+    (setq prev (if (= (car g) 300) (cdr g) prev))
+  ) ;_ end of foreach
+  (if (and (not res) (< depth 6))
+    (foreach g ed
+      (if (and (not res) (member (car g) '(350 360)) (not (eq (cdr g) en)))
+	(setq res (wnh-vis-walk (cdr g) (1+ depth)))
+      ) ;_ end of if
+    ) ;_ end of foreach
+  ) ;_ end of if
+  res
+) ;_ end of defun
+
+;;; Follow the path from pt: every way through connected pieces, as a list
+;;; of (endPoint piecesUsed). No piece at pt -> ((pt nil)).
+(defun wnh-walk (pt used pieces / nxt res any)
+  (foreach p pieces
+    (if (not (member p used))
+      (progn
+	(setq nxt (cond ((< (distance pt (car p)) WNH_JOIN_TOL) (last p))
+			((< (distance pt (last p)) WNH_JOIN_TOL) (car p))))
+	(if nxt
+	  (setq any T res (append res (wnh-walk nxt (cons p used) pieces)))
+	) ;_ end of if
+      ) ;_ end of progn
+    ) ;_ end of if
+  ) ;_ end of foreach
+  (if any res (list (list pt used)))
+) ;_ end of defun
+
+;;; The path of one picked well centre: (bottomHole pieces) - bottomHole is
+;;; the well centre itself when no path starts there. Copies of the same path
+;;; end in the same place; if the path really splits, the drafter picks the
+;;; bottom hole.
+(defun wnh-trace (wc n pieces / ends dist p used)
+  (foreach x (wnh-walk wc nil pieces)
+    (if	(not (vl-some (function (lambda (d) (< (distance d (car x)) 1.0))) dist))
+      (setq dist (append dist (list (car x))))
+    ) ;_ end of if
+    (foreach q (cadr x) (if (not (member q used)) (setq used (cons q used))))
+  ) ;_ end of foreach
+  (cond	((null (cdr dist)) (list (car dist) used))
+	(WNH_TEST_PICKS					; headless: farthest end, flagged
+	 (list (car (vl-sort dist (function (lambda (a b) (> (distance wc a) (distance wc b)))))) used 'split))
+	(T
+	 (wnh-draw-pieces used 1)
+	 (princ (strcat "\nWell " (itoa n) "'s drill path splits into " (itoa (length dist)) " ends (highlighted)."))
+	 (while (not (listp (setq p (wnh-get-click (strcat "\nClick well " (itoa n) "'s bottom hole: ") nil)))))
+	 (list (wnh-nearest (cadr p) dist) used))
+  ) ;_ end of cond
+) ;_ end of defun
+
+;;; Nearest of pts to p; with tol, nil if none within tol
+(defun wnh-nearest (p pts / best bd d)
+  (setq bd 1e99 p (wnh-2d p))
+  (foreach q pts
+    (if (< (setq d (distance p q)) bd) (setq bd d best q))
+  ) ;_ end of foreach
+  best
+) ;_ end of defun
+
+(defun wnh-nearest-within (p pts tol / q)
+  (if (and (setq q (wnh-nearest p pts)) (<= (distance (wnh-2d p) q) tol)) q)
+) ;_ end of defun
+
+;;; ---- Clicking ---------------------------------------------------------------
+;;; Clicks use AutoCAD's normal object pick (pick box, made bigger while
+;;; picking), like selecting a line in any command. Points from AutoCAD
+;;; prompts are in the current UCS and drawing data is in World, so every
+;;; click is converted (a rotated UCS would otherwise miss everything).
+
+(defun wnh->wcs (p) (wnh-2d (trans p 1 0)))
+(defun wnh->ucs (p) (trans (list (car p) (cadr p) 0.0) 0 1))
+
+;;; Vertices (2D, World) of a LINE or LWPOLYLINE entity list
+(defun wnh-ent-verts (e / v)
+  (if (= (wnh-dxf 0 e) "LINE")
+    (list (wnh-2d (wnh-dxf 10 e)) (wnh-2d (wnh-dxf 11 e)))
+    (progn (foreach p e (if (= (car p) 10) (setq v (cons (wnh-2d (cdr p)) v))))
+	   (reverse v))
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; The pick box size in drawing units (doubled, for "what's under the click")
+(defun wnh-box-tol ()
+  (* 2.0 (getvar "PICKBOX") (/ (getvar "VIEWSIZE") (cadr (getvar "SCREENSIZE"))))
+) ;_ end of defun
+
+;;; One object pick. kw = keywords ("Undo") or nil.
+;;; Returns (ename worldPoint), the keyword, or 'done (Enter). A click on
+;;; empty space just asks again.
+(defun wnh-get-click (msg kw / r)
+  (setq r 'miss)
+  (while (= r 'miss)
+    (setvar "ERRNO" 0)
+    (if kw (initget kw))
+    (setq r (entsel msg))
+    (cond ((= (type r) 'STR))
+	  ((and (null r) (= (getvar "ERRNO") 7))
+	   (princ "\nMissed - put the pick box on a drill path, bottom hole or well symbol.")
+	   (setq r 'miss))
+	  ((null r) (setq r 'done))
+	  (T (setq r (list (car r) (wnh->wcs (cadr r)))))
+    ) ;_ end of cond
+  ) ;_ end of while
+  r
+) ;_ end of defun
+
+;;; Zoom so the area around p (half-size h, World units) fills the screen
+(defun wnh-zoom-at (p h)
+  (command "_.ZOOM" "_W"
+	   (wnh->ucs (list (- (car p) h) (- (cadr p) h)))
+	   (wnh->ucs (list (+ (car p) h) (+ (cadr p) h))))
+) ;_ end of defun
+
+;;; Which of pts the click p means. Several under the pick box: zoom in on
+;;; them, ask again, zoom back. nil if none is under it.
+(defun wnh-crowd-pick (p pts msg / tol near h r)
+  (setq tol (wnh-box-tol) p (wnh-2d p))
+  (setq near (vl-remove-if-not (function (lambda (q) (<= (distance p q) tol))) pts))
+  (if (cdr near)
+    (progn
+      (setq h 1e99)
+      (foreach a near (foreach b near (if (not (equal a b 1e-6)) (setq h (min h (distance a b))))))
+      (wnh-zoom-at p (max 3.0 (* 3.0 h)))
+      (setq r (wnh-get-click msg nil))
+      (setq r (if (listp r) (wnh-crowd-pick (cadr r) pts msg)))
+      (command "_.ZOOM" "_P")
+      r
+    ) ;_ end of progn
+    (car near)
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; Every piece joined (end to end) to piece pc, pc included
+(defun wnh-component (pc pieces / comp todo q)
+  (setq comp (list pc) todo (list pc))
+  (while todo
+    (setq q (car todo) todo (cdr todo))
+    (foreach r pieces
+      (if (and (not (member r comp))
+	       (vl-some (function (lambda (a) (vl-some (function (lambda (b) (< (distance a b) WNH_JOIN_TOL)))
+						     (list (car r) (last r)))))
+			(list (car q) (last q))))
+	(setq comp (cons r comp) todo (cons r todo))
+      ) ;_ end of if
+    ) ;_ end of foreach
+  ) ;_ end of while
+  comp
+) ;_ end of defun
+
+;;; Well centre end of a path: where a piece starts and no piece ends (paths
+;;; are drawn from the well centre - true on all tester jobs). If that isn't
+;;; one clear point, the drafter clicks it.
+(defun wnh-path-wc (comp / ends wcs p)
+  (foreach q comp
+    (foreach a (list (car q) (last q))
+      (if (not (vl-some (function (lambda (b) (< (distance a b) WNH_JOIN_TOL))) ends))
+	(setq ends (cons a ends))
+      ) ;_ end of if
+    ) ;_ end of foreach
+  ) ;_ end of foreach
+  (setq wcs (vl-remove-if-not
+	      (function (lambda (a) (and (vl-some (function (lambda (q) (< (distance a (car q)) WNH_JOIN_TOL))) comp)
+					 (not (vl-some (function (lambda (q) (< (distance a (last q)) WNH_JOIN_TOL))) comp)))))
+	      ends))
+  (if (and wcs (null (cdr wcs)))
+    (car wcs)
+    (progn
+      (wnh-draw-pieces comp 1)
+      (while (not (listp (setq p (wnh-get-click "\nCan't tell which end of this path is the well centre - click its well centre: " nil)))))
+      (wnh-nearest (cadr p) ends)
+    ) ;_ end of progn
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; What a pick means (2026-12-03). clk = (ename worldPoint).
+;;;   - a drill path piece: that path's well centre
+;;;   - a well symbol with other well centres under the pick box: zoom in
+;;;     there and ask again (they're often 5 m apart)
+;;;   - a well symbol at a path end (bottom hole, heel or well centre): that
+;;;     path's well centre
+;;;   - a well centre symbol with no path: that point (a vertical well)
+;;; Returns the well centre point, or nil if the pick isn't a well.
+(defun wnh-click-wc (clk pieces wcs / e lay v s pc r)
+  (setq e (entget (car clk)) lay (strcase (wnh-dxf 8 e)))
+  (cond
+    ((and (= lay (strcase WNH_PATH_LAYER)) (member (wnh-dxf 0 e) '("LINE" "LWPOLYLINE"))
+	  (member (setq v (wnh-ent-verts e)) pieces))
+     (wnh-path-wc (wnh-component v pieces)))
+    ((and (= lay (strcase WNH_WC_LAYER)) (= (wnh-dxf 0 e) "INSERT"))
+     (setq s (wnh-2d (wnh-dxf 10 e)))
+     (cond
+       ((cdr (vl-remove-if-not (function (lambda (q) (<= (distance (cadr clk) q) (wnh-box-tol)))) wcs))
+	(if (setq s (wnh-crowd-pick (cadr clk) wcs "Several well centres here - click the one you mean: "))
+	  (wnh-click-wc-at s pieces)))
+       (T (wnh-click-wc-at s pieces))
+     ))
+  ) ;_ end of cond
+) ;_ end of defun
+
+;;; A well symbol at s: the well centre of the path that ends there, or s
+(defun wnh-click-wc-at (s pieces / pc)
+  (setq pc (vl-some (function (lambda (q) (if (or (< (distance s (car q)) WNH_JOIN_TOL)
+						  (< (distance s (last q)) WNH_JOIN_TOL))
+					    q)))
+		    pieces))
+  (if pc (wnh-path-wc (wnh-component pc pieces)) s)
+) ;_ end of defun
+
+;;; Existing wellhead pick: an AER well line (its pad end) or a wellhead
+;;; symbol near one. olds = surface points of the existing wells.
+(defun wnh-click-existing (clk olds / e v r)
+  (setq e (entget (car clk)))
+  (if (and (member (strcase (wnh-dxf 8 e)) (mapcar 'strcase WNH_EXISTING_LAYERS))
+	   (member (wnh-dxf 0 e) '("LINE" "LWPOLYLINE"))
+	   (setq v (wnh-ent-verts e)))
+    (setq r (cond ((wnh-nearest-within (car v) olds 0.5)) ((wnh-nearest-within (last v) olds 0.5))))
+  ) ;_ end of if
+  (cond (r) ((wnh-crowd-pick (cadr clk) olds "Several wellheads here - click the one you mean: ")))
+) ;_ end of defun
+
+(defun wnh-pick-wells (secs / pieces syms wcs cands news exists p wc tr n paths olds e)
+  (setq	pieces (wnh-path-pieces)
+	syms   (wnh-wc-symbols)
+	;; well symbols that aren't heels
+	wcs    (mapcar 'car (vl-remove-if (function (lambda (s) (wcmatch (strcase (cadr s)) "HEEL*"))) syms))
+	;; tests: anything a well centre can be - a symbol or a path end
+	cands  (append wcs (mapcar 'car pieces) (mapcar 'last pieces))
+	n      0
+  ) ;_ end of setq
+  (if (not WNH_TEST_PICKS) (wnh-pick-view pieces syms))
+
+  ;; 1. New well centres, in page 1 order
+  (if WNH_TEST_PICKS
+    (foreach q (car WNH_TEST_PICKS)
+      (if (setq wc (wnh-nearest-within q cands 1.0))
+	(progn
+	  (setq tr (wnh-trace wc (setq n (1+ n)) pieces)
+		news (append news (list (list wc (car tr) (and (cadr tr) T)))))
+	  (if (caddr tr) (princ (strcat "\nTEST: well " (itoa n) "'s path splits - took the farthest end")))
+	) ;_ end of progn
+	(princ (strcat "\nTEST: nothing to pick at " (vl-prin1-to-string q)))
+      ) ;_ end of if
+    ) ;_ end of foreach
+    (progn
+      (princ (strcat "\nPick the NEW wells in the order they go on page 1:"
+		     " click each well's drill path or bottom hole (or the well centre of a vertical well)."))
+      (while (/= 'done (setq p (wnh-get-click (strcat "\nNew well " (itoa (1+ (length news)))
+						       " [Undo] <Enter = done>: ")
+					       "Undo")))
+	(cond ((= p "Undo")
+	       (if news (progn (setq news (reverse (cdr (reverse news)))) (wnh-pick-undo-mark)))
+	       (wnh-redraw-picks news nil pieces))
+	      ((null (setq wc (wnh-click-wc p pieces wcs)))
+	       (princ "\nThat isn't a drill path or well symbol - pick a drill path, a bottom hole or a well centre."))
+	      ((vl-some (function (lambda (x) (< (distance (car x) wc) 0.01))) news)
+	       (princ "\nThat well centre is already picked."))
+	      (T
+	       (setq tr	  (wnh-trace wc (1+ (length news)) pieces)
+		     news (append news (list (list wc (car tr) (and (cadr tr) T)))))
+	       (wnh-pick-mark wc (itoa (length news)) 1)
+	       (wnh-draw-pieces (cadr tr) 2)
+	       (princ (if (cadr tr)
+			(strcat "  Drill path found, " (itoa (fix (distance wc (car tr)))) " m to the bottom hole.")
+			"  No drill path starts here.")))
+	) ;_ end of cond
+      ) ;_ end of while
+    ) ;_ end of progn
+  ) ;_ end of if
+
+  ;; 2. Existing wellheads to list (clients with Existing = T)
+  (if (and news (wnh-client-opt (wnh-prop "Operator") 2))
+    (progn
+      (setq paths (mapcar (function (lambda (x) (list (car x) (cadr x)))) news)
+	    olds  (mapcar (function (lambda (w) (nth 11 w))) (wnh-existing-wells paths secs))
+      ) ;_ end of setq
+      (cond
+	((null olds) (princ "\nNo existing wells (AER survey lines) start on this pad."))
+	(WNH_TEST_PICKS
+	 (foreach q (cadr WNH_TEST_PICKS)
+	   (if (setq e (wnh-nearest-within q olds 1.0)) (setq exists (append exists (list e))))
+	 ) ;_ end of foreach
+	)
+	(T
+	 (princ (strcat "\n" (itoa (length olds)) " existing well(s) start on this pad (AER survey lines)."
+			" Pick the EXISTING wellheads (W/H) to list, in page 1 order."))
+	 (while (/= 'done (setq p (wnh-get-click (strcat "\nExisting wellhead " (itoa (1+ (length exists)))
+							  " (its AER line or symbol) [Undo] <Enter = done>: ")
+						  "Undo")))
+	   (cond ((= p "Undo")
+		  (if exists (progn (setq exists (reverse (cdr (reverse exists)))) (wnh-pick-undo-mark))))
+		 ((null (setq e (wnh-click-existing p olds)))
+		  (princ "\nNo AER well line starts there. Vertical existing wells aren't picked up yet - add them by hand."))
+		 ((member e exists) (princ "\nThat wellhead is already picked."))
+		 (T
+		  (setq exists (append exists (list e)))
+		  (wnh-pick-mark e (strcat "E" (itoa (length exists))) 3))
+	   ) ;_ end of cond
+	 ) ;_ end of while
+	)
+      ) ;_ end of cond
+    ) ;_ end of progn
+  ) ;_ end of if
+  (list news exists)
+) ;_ end of defun
+
+;;; Show only the pick layers, in Model, zoomed to the paths / well symbols
+(defun wnh-pick-view (pieces syms / pts lo hi m)
+  (if (/= (getvar "CTAB") "Model") (setvar "CTAB" "Model"))
+  (wnh-isolate-layers)
+  (setq *wnh-pickbox* (getvar "PICKBOX"))		; bigger pick box while picking
+  (setvar "PICKBOX" (max *wnh-pickbox* 10))
+  (setq pts (apply 'append pieces))
+  (if (null pts) (setq pts (mapcar 'car syms)))
+  (if pts
+    (progn
+      (setq lo (list (apply 'min (mapcar 'car pts)) (apply 'min (mapcar 'cadr pts)))
+	    hi (list (apply 'max (mapcar 'car pts)) (apply 'max (mapcar 'cadr pts)))
+	    m  (+ 150.0 (* 0.1 (max (- (car hi) (car lo)) (- (cadr hi) (cadr lo)))))
+      ) ;_ end of setq
+      (command "_.ZOOM" "_W" (wnh->ucs (list (- (car lo) m) (- (cadr lo) m))) (wnh->ucs (list (+ (car hi) m) (+ (cadr hi) m))))
+    ) ;_ end of progn
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; Turn off every layer except WNH_PICK_LAYERS (which are turned on and
+;;; thawed); remember the old state for wnh-restore-layers.
+(defun wnh-isolate-layers (/ doc keep)
+  (setq	doc  (vla-get-ActiveDocument (vlax-get-acad-object))
+	keep (mapcar 'strcase WNH_PICK_LAYERS)
+	*wnh-layer-state* nil
+  ) ;_ end of setq
+  (vlax-for l (vla-get-Layers doc)
+    (setq *wnh-layer-state* (cons (list l (vla-get-LayerOn l) (vla-get-Freeze l)) *wnh-layer-state*))
+    (if	(member (strcase (vla-get-Name l)) keep)
+      (progn (vl-catch-all-apply 'vla-put-LayerOn (list l :vlax-true))
+	     (vl-catch-all-apply 'vla-put-Freeze (list l :vlax-false)))
+      (vl-catch-all-apply 'vla-put-LayerOn (list l :vlax-false))
+    ) ;_ end of if
+  ) ;_ end of vlax-for
+  (vla-Regen doc acActiveViewport)
+) ;_ end of defun
+
+(defun wnh-restore-layers (/ doc)
+  (if *wnh-layer-state*
+    (progn
+      (foreach s *wnh-layer-state*
+	(vl-catch-all-apply 'vla-put-LayerOn (list (car s) (cadr s)))
+	(vl-catch-all-apply 'vla-put-Freeze (list (car s) (caddr s)))
+      ) ;_ end of foreach
+      (setq *wnh-layer-state* nil)
+      (if (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))
+	(vla-Regen doc acActiveViewport)
+      ) ;_ end of if
+    ) ;_ end of progn
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; Number shown next to a picked well (temporary TEXT on layer 0)
+(defun wnh-pick-mark (pt s color / h e)
+  (setq h (/ (getvar "VIEWSIZE") 50.0))
+  (if (setq e (entmakex (list '(0 . "TEXT") '(8 . "0") (cons 62 color)
+			      (list 10 (+ (car pt) (* 0.6 h)) (+ (cadr pt) (* 0.6 h)) 0.0)
+			      (cons 40 h) (cons 1 s))))
+    (setq *wnh-marks* (append *wnh-marks* (list e)))
+  ) ;_ end of if
+) ;_ end of defun
+
+(defun wnh-pick-undo-mark (/ e)
+  (if (setq e (last *wnh-marks*))
+    (progn (entdel e) (setq *wnh-marks* (reverse (cdr (reverse *wnh-marks*))))))
+) ;_ end of defun
+
+;;; Highlight path pieces (screen only; gone on the next redraw)
+(defun wnh-draw-pieces (pieces color)
+  (foreach v pieces
+    (while (cdr v) (grdraw (wnh->ucs (car v)) (wnh->ucs (cadr v)) color 1) (setq v (cdr v)))
+  ) ;_ end of foreach
+) ;_ end of defun
+
+(defun wnh-redraw-picks (news exists pieces)
+  (redraw)
+  (foreach x news (wnh-draw-pieces (cadr (wnh-walk-pieces (car x) pieces)) 2))
+) ;_ end of defun
+
+(defun wnh-walk-pieces (wc pieces / used)
+  (foreach x (wnh-walk wc nil pieces)
+    (foreach q (cadr x) (if (not (member q used)) (setq used (cons q used))))
+  ) ;_ end of foreach
+  (list wc used)
+) ;_ end of defun
+
+;;; Remove the numbers and put the layers back (safe to call twice)
+(defun wnh-pick-cleanup ()
+  (foreach e *wnh-marks* (vl-catch-all-apply 'entdel (list e)))
+  (setq *wnh-marks* nil)
+  (if *wnh-pickbox* (progn (setvar "PICKBOX" *wnh-pickbox*) (setq *wnh-pickbox* nil)))
+  (if *wnh-layer-state* (wnh-restore-layers))
+  (if (not WNH_TEST_PICKS) (redraw))
+) ;_ end of defun
+
+;;; Back to the tab WNH started on (when nothing is written)
+(defun wnh-back-to-tab ()
+  (if (and *wnh-tab0* (/= (getvar "CTAB") *wnh-tab0*))
+    (vl-catch-all-apply 'setvar (list "CTAB" *wnh-tab0*))
+  ) ;_ end of if
+) ;_ end of defun
+
+;;; Well type (DECISIONS A22) - never guessed:
+;;;   wells with a drill path: asked once for the pad (HZ / DD / Vertical),
+;;;     default = the HZ or DD drawing property if it holds HZ or DD
+;;;   wells without one: "Vertical, or is the path missing?" for each
+;;; Returns (news exists padType) with the type added to each new well, or
+;;; nil when a path is missing (the drafter draws it and runs WNH again).
+(defun wnh-ask-types (picks / news pathT prop k ans out)
+  (setq news (car picks) prop (wnh-prop "HZ or DD"))
+  (if (vl-some (function (lambda (x) (nth 2 x))) news)
+    (setq pathT
+	   (cond (WNH_TEST_PICKS (cond (WNH_TEST_TYPE) ("HZ")))
+		 ((member prop '("HZ" "DD"))
+		  (initget "HZ DD Vertical")
+		  (cond ((getkword (strcat "\nType of the wells with a drill path [HZ/DD/Vertical] <" prop ">: ")))
+			(prop)))
+		 (T
+		  (initget 1 "HZ DD Vertical")
+		  (getkword "\nType of the wells with a drill path [HZ/DD/Vertical]: "))
+	   ) ;_ end of cond
+    ) ;_ end of setq
+  ) ;_ end of if
+  (setq k 0)
+  (foreach x news
+    (setq k (1+ k))
+    (if	(nth 2 x)
+      (setq out (append out (list (list (car x) (cadr x) T (if (= pathT "Vertical") "" pathT)))))
+      (progn
+	(setq ans (cond	(WNH_TEST_PICKS (cond (WNH_TEST_NOPATH) ("Vertical")))
+			(T
+			 (initget 1 "Vertical Missing")
+			 (getkword (strcat "\nWell " (itoa k) " has no drill path from its well centre."
+					   " Is it [Vertical/Missing]: ")))))
+	(if (= ans "Missing")
+	  (progn
+	    (alert (strcat "Draw well " (itoa k) "'s drill path on layer \"" WNH_PATH_LAYER "\","
+			   "\nfrom the well centre to the bottom hole, then run WNH again."
+			   "\n\nPage 1 has not been changed."))
+	    (setq news nil out nil k -1)
+	  ) ;_ end of progn
+	  (setq out (append out (list (list (car x) (car x) nil ""))))
+	) ;_ end of if
+      ) ;_ end of progn
+    ) ;_ end of if
+  ) ;_ end of foreach
+  ;; Existing wells to list, but no new well with a path: ask their type too
+  (if (and (>= k 0) (cadr picks) (null pathT))
+    (setq pathT (cond (WNH_TEST_PICKS (cond (WNH_TEST_TYPE) ("HZ")))
+		      (T (initget 1 "HZ DD Vertical")
+			 (getkword "\nType of the existing wells you picked [HZ/DD/Vertical]: "))))
+  ) ;_ end of if
+  (if (and (>= k 0) pathT (not WNH_TEST_PICKS) (member pathT '("HZ" "DD")))
+    (wnh-set-prop "HZ or DD" (strcat " " pathT " "))	; next run offers the same
+  ) ;_ end of if
+  (if (>= k 0)
+    (list out (cadr picks) (if (= pathT "Vertical") "" pathT))
+  ) ;_ end of if
 ) ;_ end of defun
 
 
@@ -420,25 +976,54 @@
 ;;; (key uwi ls sec twp rge bhPoint warnings surLegal bhLegal existing surPoint)
 ;;; uwi is nil unless a Bottom Hole label gives one; wnh-assign-uwis
 ;;; fills in the rest.
-(defun wnh-wells-from-paths (paths secs / labels out bh sur lab uwi warn)
-  (setq labels (wnh-get-bottom-holes))
+;;;
+;;; Only a "Bottom Hole 102/..." label sets the UWI here. The UWI drawing
+;;; property is one value for the whole drawing, so on a multi-well pad it
+;;; would put 102 on every well - wnh-assign-uwis works it out instead.
+;;; Labels sit 100-250 m from their bottom hole, often closer to a
+;;; neighbour's (26184), so a well only takes a label for its own LS-SEC;
+;;; each label goes to one well, closest pairs first. A well with no label
+;;; of its own is warned if a label for another LS-SEC is nearby.
+(defun wnh-wells-from-paths (paths secs / labels legals maxds pairs got taken i j d bh lab near warn out)
+  (setq	labels (wnh-get-bottom-holes)
+	legals (mapcar (function (lambda (p) (list (wnh-legal-at (car p) secs) (wnh-legal-at (cadr p) secs)))) paths)
+	;; a vertical well (no path) only takes a label right by its well centre
+	maxds  (mapcar (function (lambda (p) (if (< (distance (car p) (cadr p)) 1.0) 50.0 600.0))) paths)
+	i      0
+  ) ;_ end of setq
   (foreach p paths
-    (setq sur  (wnh-legal-at (car p) secs)
-	  bh   (wnh-legal-at (cadr p) secs)
-	  warn nil
-	  lab  (wnh-nearest-label (cadr p) labels 600.0)
-	  ;; Only a "Bottom Hole 102/..." label sets the UWI here. The UWI drawing
-	  ;; property is one value for the whole drawing, so on a multi-well pad
-	  ;; it would put 102 on every well - wnh-assign-uwis works it out instead.
-	  uwi  (cadr lab)
-    ) ;_ end of setq
-    (setq warn (wnh-edge-warning bh))
-    (if	(and lab (not (and (= (nth 2 lab) (car bh)) (= (nth 3 lab) (cadr bh)))))
-      (setq warn (cons (strcat "label on the drawing says " (car lab)) warn))
+    (setq bh (cadr (nth i legals)) j 0)
+    (foreach l labels
+      (if (and (= (nth 2 l) (car bh)) (= (nth 3 l) (cadr bh))
+	       (<= (setq d (distance (wnh-2d (cadr p)) (wnh-2d (nth 6 l)))) (nth i maxds)))
+	(setq pairs (cons (list d i j) pairs))
+      ) ;_ end of if
+      (setq j (1+ j))
+    ) ;_ end of foreach
+    (setq i (1+ i))
+  ) ;_ end of foreach
+  (foreach pr (vl-sort pairs (function (lambda (a b) (< (car a) (car b)))))
+    (if (not (or (assoc (cadr pr) got) (member (caddr pr) taken)))
+      (setq got (cons (cons (cadr pr) (caddr pr)) got) taken (cons (caddr pr) taken))
     ) ;_ end of if
-    (setq out (cons (list nil uwi (car bh) (cadr bh) (caddr bh) (cadddr bh) (cadr p)
-			  (reverse warn) sur bh nil (car p))
-		    out))
+  ) ;_ end of foreach
+  (setq i 0)
+  (foreach p paths
+    (setq bh   (cadr (nth i legals))
+	  lab  (if (assoc i got) (nth (cdr (assoc i got)) labels))
+	  warn (wnh-edge-warning bh)
+    ) ;_ end of setq
+    (if	(and (null lab)
+	     (setq near (wnh-nearest-label (cadr p)
+					   (vl-remove-if (function (lambda (l) (member (vl-position l labels) taken))) labels)
+					   (nth i maxds))))
+      (setq warn (cons (strcat "a label nearby says " (car near) " - check the LS-SEC") warn))
+    ) ;_ end of if
+    (setq out (cons (list nil (cadr lab) (car bh) (cadr bh) (caddr bh) (cadddr bh) (cadr p)
+			  (reverse warn) (car (nth i legals)) bh nil (car p))
+		    out)
+	  i   (1+ i)
+    ) ;_ end of setq
   ) ;_ end of foreach
   (reverse out)
 ) ;_ end of defun
@@ -573,7 +1158,7 @@
        (setq uwi (car (vl-remove-if (function (lambda (u) (member u used)))
 				    '("100" "102" "103" "104" "105" "106" "107" "108" "109"))))
        (if (and (not (nth 10 w)) (/= uwi "100"))
-	 (setq warn (append warn (list (strcat "UWI " uwi " - an existing well on this pad also ends in "
+	 (setq warn (append warn (list (strcat "UWI " uwi " - another well on this pad also ends in "
 					       (nth 2 w) "-" (nth 3 w)))))
        ) ;_ end of if
       )
@@ -715,13 +1300,7 @@
       ) ;_ end of progn
     ) ;_ end of if
   ) ;_ end of if
-  (if (and (not WNH_TEST_PROPS) (= (wnh-prop "Sur LS") "X"))	; fresh drawing - confirm well type once
-    (progn
-      (initget "HZ DD Vertical")
-      (setq typ (getkword "\nWell type [HZ/DD/Vertical] <HZ>: "))
-      (wnh-set-prop "HZ or DD" (cond ((= typ "DD") " DD ") ((= typ "Vertical") " ") (" HZ ")))
-    ) ;_ end of progn
-  ) ;_ end of if
+  ;; Well type is asked after the wells are picked (wnh-ask-types)
 ) ;_ end of defun
 
 ;;;=============================================================================
@@ -1198,6 +1777,8 @@ New order:")
     (setq lst (append lst (list (strcat "Surface: " (car surs)))
 		      (if (cdr surs) (list "! Well centres are in more than one LS - check the surface line."))))
   ) ;_ end of if
+  (if (vl-some (function (lambda (w) (nth 5 w))) wells)
+    (setq lst (append lst (list "! Existing wells use the same type as the new ones - check them against their licences (Change Type)."))))
   (if anyProps
     (setq lst (append lst (list "* Twp/Rge taken from the BH drawing properties (no ATS quarter labels found)."
 				"  Check any bottom hole that is in a different township or range.")))
@@ -1234,6 +1815,7 @@ New order:")
       (end_list)
       (action_tile "up" "(wnh-dlg-move -1)")
       (action_tile "down" "(wnh-dlg-move 1)")
+      (action_tile "type" "(wnh-dlg-type)")
       (action_tile "accept" "(done_dialog 1)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq res (start_dialog))
@@ -1275,6 +1857,30 @@ New order:")
   ) ;_ end of if
 ) ;_ end of defun
 
+;;; Change the selected well's type: HZ -> DD -> Vertical -> HZ, and rebuild
+;;; its name. w = (name fromProps warnings sur bh existing parts type hasPath)
+(defun wnh-dlg-type (/ s sel w p typ)
+  (setq s (get_tile "names"))
+  (if (and (/= s "") (setq w (nth (setq sel (atoi s)) *wnh-dlg-wells*)) (setq p (nth 6 w)))
+    (progn
+      (setq typ (cond ((= (nth 7 w) "HZ") "DD") ((= (nth 7 w) "DD") "") (T "HZ"))
+	    w	(append (list (wnh-build-name (nth 0 p) (nth 1 p) typ (nth 2 p) (nth 3 p)))
+			(wnh-sublist w 1 6)
+			(list typ)
+			(wnh-sublist w 8 nil))
+	    *wnh-dlg-wells* (wnh-set-nth *wnh-dlg-wells* sel w)
+      ) ;_ end of setq
+      (wnh-dlg-fill sel)
+    ) ;_ end of progn
+  ) ;_ end of if
+) ;_ end of defun
+
+(defun wnh-set-nth (lst i x / k out)
+  (setq k 0)
+  (foreach y lst (setq out (cons (if (= k i) x y) out) k (1+ k)))
+  (reverse out)
+) ;_ end of defun
+
 (defun wnh-swap (lst i j / k out)
   (setq k 0)
   (foreach x lst
@@ -1293,12 +1899,13 @@ New order:")
       (foreach l
 	'("wnh_order : dialog {"
 	  "  label = \"Well Name Header - page 1\";"
-	  "  : text { value = \"Well names, top to bottom.  Pick a line and use Move Up / Move Down to change the order.\"; }"
+	  "  : text { value = \"Well names in the order you picked them.  Pick a line to move it or change its type (HZ / DD / vertical).\"; }"
 	  "  : row {"
 	  "    : list_box { key = \"names\"; width = 72; height = 14; fixed_width_font = true; }"
 	  "    : column { fixed_height = true;"
 	  "      : button { key = \"up\"; label = \"Move &Up\"; width = 14; fixed_width = true; }"
 	  "      : button { key = \"down\"; label = \"Move &Down\"; width = 14; fixed_width = true; }"
+	  "      : button { key = \"type\"; label = \"Change &Type\"; width = 14; fixed_width = true; }"
 	  "    }"
 	  "  }"
 	  "  : text { value = \"Notes\"; }"

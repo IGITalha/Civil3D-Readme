@@ -13,7 +13,7 @@ WELLS HORIZONTALLY DRILLED FROM A SURFACE LOCATION WITHIN THEORETIC
 LS 5 Sec 29 Twp 60 Rge 3 W6M
 ```
 
-It works out the wells from what's drawn in model space. You don't need to run UDP or pick the bottom holes.
+You pick the well centres, in page 1 order. WNH works out everything else from what's drawn in model space: the bottom holes, locations, UWIs and strike areas. You don't need to run UDP.
 
 The naming rules it follows (36 characters, UWI 100/102, strike area abbreviations) are explained in [Well-Naming-Rules.md](../Well-Naming-Rules.md).
 
@@ -33,16 +33,23 @@ Also copy **`Well Name Header - Strike Areas.txt`** into a folder on the AutoCAD
 1. Open the job drawing. You can be on any tab, including Model.
 2. Type `WNH`.
 3. Answer any questions about properties that are still on their template values (see section 2).
-4. A **Well Name Header** window opens with:
-   - the names, top to bottom, with their character counts. Existing wells are marked `existing`.
+4. **Pick the wells.** WNH switches to Model, zooms to the pad, and shows only the drill paths, their labels, the well symbols, the section and LSD labels and the AER well lines.
+   - Picking works like selecting an object in any AutoCAD command: you get a **pick box** (made bigger while you pick), and you put it on the object. A click on empty space just asks again.
+   - Pick each **new well** in the order it goes on page 1. The easy way is to pick **anywhere on its drill path or its bottom hole symbol**, which are far apart. WNH follows the path back to the well centre. For a **vertical well** (no path), click its well centre symbol.
+   - If your click is near several well centres (they're often only 5 m apart), WNH zooms in there and asks you to click the one you mean, then zooms back out.
+   - A red number appears at each well centre and its path is highlighted. Check the number lands on the right well centre. Type `U` to undo the last pick, and press **Enter** when done.
+   - WNH finds the well centre end because paths are drawn **from** the well centre. If a path isn't drawn that way, WNH asks you to click its well centre.
+   - **Tourmaline only:** then click each **existing wellhead (W/H)** to list, in order (green `E1`, `E2` …), and press **Enter**. Twin wellheads zoom in the same way.
+   - All layers come back on afterwards, even if you press Esc.
+5. **Answer the type question.** WNH asks once: *Type of the wells with a drill path [HZ/DD/Vertical]*. For any well centre with no drill path, it asks: *Is it [Vertical/Missing]*. **Missing** stops WNH: draw the path and run WNH again.
+6. A **Well Name Header** window opens with:
+   - the names in the order you picked them, with their character counts. Existing wells are marked `existing`.
    - a **Notes** box with any **!** warnings, the date of the strike data, and the surface LS.
-5. To change the order, click a name and use **Move Up** / **Move Down**.
-6. Click **Write to page 1**, or **Cancel** (or Esc) to stop without changing anything.
-7. Check page 1. One `U` (undo) reverses everything WNH did.
+7. If needed, click a name and use **Move Up** / **Move Down**, or **Change Type** (HZ → DD → vertical) for that one well.
+8. Click **Write to page 1**, or **Cancel** (or Esc) to stop without changing anything.
+9. Check page 1. One `U` (undo) reverses the write.
 
 If the window can't open for some reason, WNH falls back to an alert and asks for the order on the command line instead: type the numbers, e.g. `3 1 2`, or press Enter.
-
-Next time you run WNH, the list starts in page 1's current order, so your order is kept.
 
 ---
 
@@ -50,14 +57,15 @@ Next time you run WNH, the list starts in page 1's current order, so your order 
 
 | Step | What happens |
 |---|---|
-| 1. Check properties | If **Operator** is still the template placeholder (`OPERATOR`), it asks for it. A placeholder **Strike Area** (`STRIKE`) is looked up from the first bottom hole; it only asks if the lookup finds nothing. A full strike name such as "Berland River West" is changed to its AER abbreviation (`BERLRW`). On a fresh drawing (Sur LS = `X`) it also asks HZ / DD / Vertical. |
-| 2. Find the new wells | Reads every **Drill Path** polyline. The end at the pad is the well centre, and the other end is the bottom hole. |
+| 1. Check properties | If **Operator** is still the template placeholder (`OPERATOR`), it asks for it. A placeholder **Strike Area** (`STRIKE`) is looked up from the first bottom hole; it only asks if the lookup finds nothing. A full strike name such as "Berland River West" is changed to its AER abbreviation (`BERLRW`). |
+| 2. Find the new wells | **You pick the well centres.** From each one, WNH follows the **Drill Path** pieces end to end (they meet exactly at the Heel symbols) to the bottom hole. Copies drawn on top of each other end in the same place and count once. If a path really splits, WNH asks you to pick the bottom hole. No path: you're asked *Vertical or Missing*, and a vertical well's bottom hole is its well centre. |
+| 2b. Well type | Asked once for the wells with a path (HZ / DD / Vertical). The answer is saved in the **HZ or DD** property and offered as the default next time. Change one well with **Change Type** in the window. |
 | 3. Work out legal locations | Uses the **section labels** to turn each well centre and bottom hole into LS-SEC-TWP-RGE-MER (see section 4). |
-| 4. Find existing wells | Reads the AER survey lines that start on the pad (see section 3). They always count for 100/102 numbering, but they're only listed on page 1 for clients set to list them (Tourmaline). |
+| 4. Find existing wells | Reads the AER survey lines that start on the pad (see section 3). They always count for 100/102 numbering. For clients set to list them (Tourmaline), the ones **you pick** are listed, in your order. |
 | 5. Assign UWIs | Wells that end in the same LSD get 100, 102, 103, with existing wells first. |
 | 6. Build names | Looks up the strike area of each bottom-hole section (see section 7), then joins Operator + UWI + HZ/DD + strike area + LS-SEC-TWP-RGE. It counts the characters and flags anything over 36. |
-| 7. Suggest an order | If page 1 already lists every well, it uses that order. Otherwise new wells come first, in ELEVATIONS note order, then existing wells. |
-| 8. Show the window | Names with character counts, plus a Notes box (warnings, strike data date, surface LS). You set the order with Move Up / Move Down, then Write to page 1 or Cancel. |
+| 7. Order | The order you picked: new wells, then the existing wells you picked. |
+| 8. Show the window | Names with character counts, plus a Notes box (warnings, strike data date, surface LS). Move Up / Move Down, Change Type, then Write to page 1 or Cancel. |
 | 9. Find page 1 | Uses the current tab if it's a page 1, else the only page 1. If the drawing has several (a fresh template has Crown/Freehold, Single/Multi …), it lists them and asks you to pick a number, once per run. |
 | 10. Write | Replaces the name lines in page 1's current height and spacing, moves the lines below to suit, and fixes WELL/WELLS. Fitting to the space can be turned on (see "Fitting the header" below). |
 | 11. Update properties | Fills in the Sur and BH drawing properties and runs `UPDATEFIELD`, so the LS line and other fields match. |
@@ -70,12 +78,13 @@ All of these are in **model space** unless noted.
 
 | Layer | Objects | What WNH uses it for |
 |---|---|---|
-| **Drill Path** | LWPOLYLINE, LINE | **New wells.** One polyline per well, from the well centre (through the start of horizontal) to the bottom hole. The end that is close to the other paths' ends is taken as the pad (surface) end. With only one path, the first vertex is the surface. |
+| **Drill Path** | LWPOLYLINE, LINE | **New wells' paths.** Followed from the well centre you pick to the bottom hole. One polyline per well, or pieces that meet end to end (well centre → heel → bottom hole), both work. |
+| **Topo-WC-Symbols** | INSERT | **What you click.** The well centre symbol you pick is the well's surface location. Heel symbols can't be picked as well centres. |
 | **10-Section Labels** | MTEXT | **Legal location.** Each label sits at a section centre and reads the section number over `TWP-RGE-MER` (e.g. `18` / `59-24-5`). |
 | **ERCB Wells - Directional_Lines** | LWPOLYLINE | **Existing wells** on the pad (AER directional surveys). A line counts if one end is within 100 m of a new well centre. |
 | **well_bore** | LWPOLYLINE | Also read for existing wells, the same way (AER well bore data imported from SDF). |
 | **bottom_hole** | POINT | AER bottom holes. If one falls in the same LSD as a new well that would be 100, WNH warns that it may need to be 102. |
-| **Drill Path Text** | MTEXT / TEXT | `Bottom Hole 102/5-18` labels. If one is near a bottom hole, its UWI is used. If the label's LS-SEC differs from the calculated one, WNH warns you. These labels are also a fallback source of wells when there are no Drill Paths. |
+| **Drill Path Text** | MTEXT / TEXT | `Bottom Hole 102/5-18` labels. A well takes the UWI from a label for **its own LS-SEC** within 600 m (50 m for a vertical well). Each label goes to one well, closest first, because labels often sit nearer a neighbour's bottom hole. If a well has no label of its own but one for another LS-SEC is nearby, WNH warns you. |
 | **ATS Labels Quarter** | MTEXT | Fallback only: Twp/Rge for label-only wells (`SE 1/4 Sec 36 60-2-6`). |
 | *(any)* paper space MTEXT containing `ELEVATIONS` | MTEXT | **Order of the new wells.** The "Ground at Well Centres" list on page 1 (`16-36 = 1294.5`, `102/5-31 = …`). |
 
@@ -204,9 +213,9 @@ Notes:
 | Property | Read / Written | Use |
 |---|---|---|
 | Operator | Read (asked if placeholder) | First part of the name |
-| HZ or DD | Read (asked on a fresh drawing) | `HZ`, `DD` or blank |
+| HZ or DD | Written after the type question; offered as its default next time | `HZ` or `DD` |
 | Strike Area | Read (asked if placeholder; full name changed to its abbreviation) | Strike area in the name |
-| UWI | Read only when there are no drill paths (one well from the BH properties) | Ignored for drill-path wells; see section 6 |
+| UWI | Not used | One value for the whole drawing; see section 6 |
 | Sur LS / Sur Sec / Sur Twp / Sur Rge / Mer | **Written** | Surface location of the first well, for the LS line fields |
 | BH LS / BH Sec / BH Twp / BH Rge | **Written** (read as a fallback) | Bottom hole of the first well on page 1 |
 
@@ -291,9 +300,12 @@ Checked against the AER **ST37 well list** (wells spudded 2022 onward, data as o
 |---|---|
 | Header runs into the legend or a table | Fitting is off, so move them down by hand. Or set `WNH_FIT` to `T` to have WNH shrink the names. |
 | "Couldn't find the page 1 header" | The `PLAN SHOWING…` title isn't plain TEXT on the sheet. Go to page 1 and run WNH; it will ask you to select the name lines. |
-| A new well is missing | Its Drill Path isn't on the `Drill Path` layer, or isn't a polyline or line. |
+| A new well is missing | It wasn't picked. Run WNH again and pick every well centre. |
+| "Nothing there" when clicking | Click right on a drill path, a bottom hole or a well centre symbol, or zoom in (transparent zoom works while picking). |
+| The number lands on the wrong end of a path | The path was drawn from the bottom hole. Type `U`, and fix the path's direction (or click the well centre when asked). |
+| A well asks *Vertical or Missing* but it has a path | The path doesn't start exactly on that well centre, or isn't on the `Drill Path` layer. Snap its first point to the well centre symbol. |
 | Wrong LS / Sec | Check that the `10-Section Labels` are present and placed at the section centres. |
 | An existing well is missing | Check that its AER line starts within 100 m of the new well centres, or whether it's a vertical well. |
 | An extra existing well appears | Another well's AER line starts on the pad. Delete that name line afterwards, or lower `WNH_PAD_RADIUS`. |
 | Wrong strike area for some wells | Check whether the section is split (there will be a warning), or whether the table is out of date (refresh it, see section 7). For a one-off fix, edit the name on page 1 by hand. |
-| Lines in the wrong order | Run WNH again and use Move Up / Move Down in the window. |
+| Lines in the wrong order | Use Move Up / Move Down in the window, or run WNH again and pick in the right order. |

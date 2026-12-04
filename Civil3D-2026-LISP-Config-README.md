@@ -14,7 +14,11 @@ Notes from exploring `O:\IGI\Cad Support\AutoCAD 2026\` — read-only exploratio
    2. `(command "_.NETLOAD" "C:/Integrated CAD/IntegratedGeomatics.dll")` — .NET add-in, local `C:` drive, outside this repo.
    3. `(command "_.NETLOAD" "C:/Integrated CAD/IGI.CivilTools.dll")` — second .NET add-in.
    4. `(load "acetutil")`, `acetutil2`, `acetutil3`, `acetutil4` — Autodesk **Express Tools** support files. Loaded by name only (no path), so they resolve through AutoCAD's Support File Search Path (profile-based), not from this folder. Could not locate them under `C:\Program Files\Autodesk` in this environment.
-   5. `(load "O:/IGI/Cad Support/Visual LISP Development/FixGridScale.lsp")` then immediately calls `(c:FIXGRIDSCALE)`.
+   5. `(load "O:/IGI/Cad Support/Visual LISP Development/FixGridScale.lsp")`.
+   6. *(added since Sep 2026; as of 2026-12-03)* `Area Required Timber Salvage.lsp` (ARTS), `Crossing Box 2026.lsp`, `Crossing Box Table 2026.lsp`, `Incidental Activities Label 2026.lsp`, `DIDs Label DLD.lsp`, and `Well Name Header.lsp` (WNH), all from `Visual LISP Development\`.
+   7. `(c:FIXGRIDSCALE)` runs last.
+
+> **A missing file stops everything after it.** AutoCAD stops reading `acaddoc.lsp` at the first `load` that fails. Until 2026-12-03 the 2026 file loaded `DLD.lsp`, which doesn't exist, so WNH and `FIXGRIDSCALE` never ran in 2026. It now loads `DIDs Label DLD.lsp`, as the 2027 file does. After any edit, check that every file listed exists.
 
 ### ARX modules loaded from inside `Integrated Geomatics-2026.lsp` (lines 5–7)
 
