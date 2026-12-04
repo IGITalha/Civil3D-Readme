@@ -112,7 +112,7 @@ If WNH can't find the `.txt` (support path, the `.lsp` folder or O:), it opens a
 
 The office already loads shared routines from `O:\IGI\Cad Support\AutoCAD 2026\acaddoc.lsp` (ARTS, Crossing Box, DLD …).
 
-> **Note (2026-12-03):** AutoCAD stops reading `acaddoc.lsp` at the first `load` that fails, so every line after it is skipped. WNH didn't load in 2026 because the line before it loaded `DLD.lsp`, which doesn't exist (the file is `DIDs Label DLD.lsp`). Check that every file in `acaddoc.lsp` exists. The `O:` copy is the version before picking (A21); the picking version is on the `feature/well-name-header` branch until it's tested.
+> **Note (2026-12-03):** AutoCAD stops reading `acaddoc.lsp` at the first `load` that fails, so every line after it is skipped. WNH didn't load in 2026 because the line before it loaded `DLD.lsp`, which doesn't exist (the file is `DIDs Label DLD.lsp`). Check that every file in `acaddoc.lsp` exists. The picking version (A21) was copied to `O:` on 2026-12-03; the version before it is kept in `Visual LISP Development\Archive\Well Name Header - before picking 2026-12-03.lsp`.
 1. Copy both files to `O:\IGI\Cad Support\Visual LISP Development\`. WNH already looks there for the `.txt`.
 2. Add one line to `acaddoc.lsp` in **both** `AutoCAD 2026\` and `AutoCAD 2027\`:
    ```lisp
