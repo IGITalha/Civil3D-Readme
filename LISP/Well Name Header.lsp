@@ -649,14 +649,22 @@
 ) ;_ end of defun
 
 ;;; Turn off every layer except WNH_PICK_LAYERS (which are turned on and
-;;; thawed); remember the old state for wnh-restore-layers.
+;;; thawed). The drafter's layers are first saved as a layer state (same way
+;;; as ARTS), so wnh-restore-layers puts them back in one step, also on Esc.
+;;; Restoring layer by layer stopped at the first layer AutoCAD refused
+;;; ("Automation Error. Invalid layer") and left the rest off.
+;;; If anything still goes wrong, the drafter can restore the state
+;;; "WNH - layers before picking" in the Layer Manager.
+(setq WNH_LAYER_STATE "WNH - layers before picking")
+
 (defun wnh-isolate-layers (/ doc keep)
   (setq	doc  (vla-get-ActiveDocument (vlax-get-acad-object))
 	keep (mapcar 'strcase WNH_PICK_LAYERS)
-	*wnh-layer-state* nil
   ) ;_ end of setq
+  (if (layerstate-has WNH_LAYER_STATE) (layerstate-delete WNH_LAYER_STATE))
+  (layerstate-save WNH_LAYER_STATE 3 nil)		; 3 = on/off + frozen
+  (setq *wnh-layer-state* T)				; from here on, cleanup restores
   (vlax-for l (vla-get-Layers doc)
-    (setq *wnh-layer-state* (cons (list l (vla-get-LayerOn l) (vla-get-Freeze l)) *wnh-layer-state*))
     (if	(member (strcase (vla-get-Name l)) keep)
       (progn (vl-catch-all-apply 'vla-put-LayerOn (list l :vlax-true))
 	     (vl-catch-all-apply 'vla-put-Freeze (list l :vlax-false)))
@@ -669,13 +677,14 @@
 (defun wnh-restore-layers (/ doc)
   (if *wnh-layer-state*
     (progn
-      (foreach s *wnh-layer-state*
-	(vl-catch-all-apply 'vla-put-LayerOn (list (car s) (cadr s)))
-	(vl-catch-all-apply 'vla-put-Freeze (list (car s) (caddr s)))
-      ) ;_ end of foreach
-      (setq *wnh-layer-state* nil)
+      (setq *wnh-layer-state* nil)			; don't restore twice
+      (if (vl-catch-all-error-p (vl-catch-all-apply 'layerstate-restore (list WNH_LAYER_STATE nil)))
+	(princ (strcat "\nWNH couldn't put the layers back - restore the layer state \""
+		       WNH_LAYER_STATE "\" in the Layer Manager."))
+	(vl-catch-all-apply 'layerstate-delete (list WNH_LAYER_STATE))	; kept if the restore failed
+      ) ;_ end of if
       (if (setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))
-	(vla-Regen doc acActiveViewport)
+	(vl-catch-all-apply 'vla-Regen (list doc acActiveViewport))
       ) ;_ end of if
     ) ;_ end of progn
   ) ;_ end of if
