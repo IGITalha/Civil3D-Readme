@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Civil 3D / AutoCAD 2026 runs on .NET 10 (see acdbmgd.runtimeconfig.json in the AutoCAD folder). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- AutoCAD's own DLLs use WPF; without this the build warns about two WindowsBase versions. -->
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>IGI.JobSetup</AssemblyName>
+    <RootNamespace>IGI.JobSetup</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AcadDir>C:\Program Files\Autodesk\AutoCAD 2026</AcadDir>
+  </PropertyGroup>
+
+  <!-- AutoCAD's own DLLs: referenced, never copied (AutoCAD loads its own). -->
+  <ItemGroup>
+    <Reference Include="accoremgd"><HintPath>$(AcadDir)\accoremgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="acdbmgd"><HintPath>$(AcadDir)\acdbmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="acmgd"><HintPath>$(AcadDir)\acmgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+</Project>

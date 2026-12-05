@@ -1,0 +1,15 @@
+// Copy to %APPDATA%\Integrated Geomatics\JobSetup\settings.json and fill in.
+// NEVER commit the filled-in copy: the repo is public.
+{
+  "TenantId": "",
+  "ClientId": "",
+  "ClientSecret": "",
+
+  "SiteHost": "integratedgeo.sharepoint.com",
+  "SitePath": "/sites/IGHub",
+  "ListName": "Project Registry",
+
+  // Internal column names in the list (not the names shown on screen).
+  "JobColumn": "IG_x0020_Project_x0020_Code",
+  "FirmColumn": "Firm"
+}

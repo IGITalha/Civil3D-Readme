@@ -44,3 +44,11 @@ tools/page1-doc/img/*.html
 tools/page1-doc/img/list.txt
 tools/page1-doc/node_modules/
 tools/page1-doc/package-lock.json
+
+# Raw dumps from client drawings (investigation)
+Investigation/raw/
+
+# .NET build output and local settings (secrets) for DotNet/ projects
+DotNet/**/bin/
+DotNet/**/obj/
+DotNet/**/settings.json
