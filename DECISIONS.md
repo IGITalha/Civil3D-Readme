@@ -75,8 +75,9 @@ See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-a
 | C9 | 2026-12-07 | Job Setup moves to **its own repo**. Both READMEs are kept up to date with the complete setup. | It will grow into its own project | User |
 | C10 | 2026-12-07 | **No new login from IT.** Keep using the SearchRequestAutomation SharePoint login, also for drafters. The code stays read-only (GET only). Replaces the "for now" in C8. | User decision | User |
 | C11 | 2026-12-07 | **`JOBINFO` reads the Project Registry from a CSV on `O:`** (`O:\IGI\Cad Support\Project Registry\Project_Registry.csv`), written every 5 minutes by the user's Project Registry sync job. The SharePoint code and login are removed from Job Setup. Replaces C8 and C10. | A SharePoint secret on drafter PCs could be copied and used from anywhere, with write access to all of SharePoint. The CSV needs no secret; drafters only read a folder they can already see. | User / Claude |
+| C12 | 2026-12-07 | **No more work on the client list.** Clients in the list fill in automatically; for any other client the drafter picks the Operator (or changes it later in the drawing properties). | The registry CSV is what matters; drafters can fix the rest | User |
 
 ### Open questions (Job Setup)
-1. Operator names for clients not in the list yet: Jupiter Resources, ConocoPhillips, Megalodon, Bonterra, Parallax, Devon, Modern, Ovintiv…
-2. C Group Energy Inc, Ramdar Resource Management Ltd and Vesta Energy Ltd are in the client list but not in the registry CSV. Do they have jobs?
+1. ~~Operator names for clients not in the list yet.~~ Not needed (C12).
+2. ~~C Group, Ramdar and Vesta aren't in the registry CSV.~~ Not needed (C12).
 3. Can the Calcer's output be changed (data layers proposal in [Investigation/README.md](Investigation/README.md))?

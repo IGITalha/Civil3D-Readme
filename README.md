@@ -10,7 +10,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 |---|---|---|
 | **WNH** (Well Name Header, LISP) | Live on `O:` (picking version + Esc layer fix, 2026-12-04) | Drafter feedback; open questions in [DECISIONS.md](DECISIONS.md) §A |
 | **Area Tables** (LISP) | Discovery done, ARTS review on a copy | See [LISP/Area Tables - Discovery.md](LISP/Area%20Tables%20-%20Discovery.md) |
-| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed. **Own repo since 2026-12-07:** [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Now reads the Project Registry CSV on `O:`: no SharePoint login or secret (C11). **Test in Civil 3D**; release the sync job v2.1.0; add more clients; then background data from Postgres |
+| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed. **Own repo since 2026-12-07:** [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Now reads the Project Registry CSV on `O:`: no SharePoint login or secret (C11). **Test in Civil 3D**; release the sync job v2.1.0; then background data from Postgres |
 | **Full automation** (investigation) | Data in: Postgres found; design agreed | Next piece: background data (DIDS, wells) from Postgres |
 
 ## What's where
