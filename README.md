@@ -10,7 +10,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 |---|---|---|
 | **WNH** (Well Name Header, LISP) | Live on `O:` (picking version + Esc layer fix, 2026-12-04) | Drafter feedback; open questions in [DECISIONS.md](DECISIONS.md) §A |
 | **Area Tables** (LISP) | Discovery done, ARTS review on a copy | See [LISP/Area Tables - Discovery.md](LISP/Area%20Tables%20-%20Discovery.md) |
-| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed | **Move to its own repo** (Monday 2026-12-07); add more clients; read-only SharePoint login from IT |
+| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed. **Own repo since 2026-12-07:** [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Add more clients; read-only SharePoint login from IT |
 | **Full automation** (investigation) | Data in: Postgres found; design agreed | Next piece: background data (DIDS, wells) from Postgres |
 
 ## What's where
@@ -19,7 +19,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 |---|---|
 | [DECISIONS.md](DECISIONS.md) | Every decision: what, why, who. Open questions per section. |
 | [LISP/](LISP/) | WNH routine and docs, Area Tables work, strike areas file |
-| [DotNet/JobSetup/](DotNet/JobSetup/README.md) | Job Setup DLL (`JOBINFO`). Full setup in its README. Moving to its own repo. |
+| [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Job Setup DLL (`JOBINFO`), own repo, local clone `Documents/Projects/Civil3D-JobSetup`. Full setup in its README. |
 | [Investigation/](Investigation/README.md) | Full page 1 automation: findings and the agreed design |
 | [Civil3D-2026-LISP-Config-README.md](Civil3D-2026-LISP-Config-README.md) | What loads when Civil 3D 2026 starts (`O:\IGI\Cad Support\AutoCAD 2026`) |
 | [Civil3D-2027-LISP-Config-README.md](Civil3D-2027-LISP-Config-README.md) | Same for 2027 |
@@ -37,5 +37,5 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 ## Related
 
-- **Job Setup repo** (from 2026-12-07): its README has the full setup. When something changes in either repo, update both READMEs.
+- **[Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup)** (from 2026-12-07): its README has the full setup. When something changes in either repo, update both READMEs.
 - **SearchRequestAutomation** (`Documents/Projects/SearchRequestAutomation`): reads the same Postgres database (`postgis20`) and holds the SharePoint app login used for now.
