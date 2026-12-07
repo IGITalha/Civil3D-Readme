@@ -80,6 +80,7 @@ See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-a
 | C14 | 2026-12-07 | **`County` property = the PLSR's Municipal District / County in capitals** (e.g. GREENVIEW NO. 16). Two municipalities: the drafter picks. | That's what goes on the plan | User |
 | C15 | 2026-12-07 | **`JOBINFO` leaves the well location properties alone** (`Sur …`, `BH …`, `Mer`) | They are the well's location, not the job's land | User |
 | C16 | 2026-12-07 | **Townships are drawn by the existing TWP**, driven by `JOBINFO` (fills its window, clicks Draw!). IntegratedGeomatics.dll is not changed. One row per township with its own Unsurveyed tick; the drafter can add or remove rows. Mixed survey status inside one township: the drafter decides. | Same drawing as drafters make today; TWP draws a whole township one way | User / Claude |
+| C17 | 2026-12-07 | **Mixed township: the majority of its PLSR lands decides.** More unsurveyed lands → UNSURVEYED; more surveyed → surveyed. "Partly surveyed" and blank don't count. A tie, or no clear status → the drafter decides. Replaces "mixed → drafter decides" in C16. | How drafters do it today (Julienne, via Talha) | Julienne / User |
 
 ### Open questions (Job Setup)
 1. ~~Operator names for clients not in the list yet.~~ Not needed (C12).

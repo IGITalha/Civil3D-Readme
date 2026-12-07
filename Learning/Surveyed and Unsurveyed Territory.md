@@ -45,9 +45,23 @@ In surveyed land you can measure from the posts. In unsurveyed land there are no
 
 *To confirm with a surveyor or drafter:* exactly how ties are shown on our plans in each case. The company's **Crown Unsurveyed Territory** drafting procedure manual (kept locally, not in git) covers it.
 
+## Can a township be partly surveyed?
+
+Yes. The PLSR gives the survey status **per quarter**, not per township, because the grid was surveyed on the ground bit by bit over many decades. A township can have some sections surveyed and others not (often where the old surveys stopped). Twp 46-9 W5M, for example, is mixed on three of our jobs.
+
+*To confirm with a surveyor:* why two quarters of the same section can differ (e.g. NE 4 surveyed, NW 4 unsurveyed on job 25111).
+
+## How drafters choose for a mixed township
+
+TWP draws the whole township one way, so drafters go by **the majority of the PLSR lands** (Julienne, 2026-12-07):
+- more lands unsurveyed → draw it as **unsurveyed**
+- more lands surveyed → draw it as **surveyed**
+
 ## In JOBINFO
 
-For each township, `JOBINFO` looks at the PLSR's quarters:
-- all unsurveyed → ticks UNSURVEYED
-- all surveyed → leaves it unticked
-- mixed or partly surveyed → **yellow: the drafter decides**, because TWP draws the whole township one way.
+For each township, `JOBINFO` counts the PLSR's lands in it:
+- all, or more, unsurveyed → ticks UNSURVEYED
+- all, or more, surveyed → leaves it unticked
+- an even split, or no clear status ("partly surveyed" or blank don't count) → **yellow: the drafter decides**
+
+In 2025–2026 PLSRs: 364 townships all agree, 10 are settled by the majority, 5 are left to the drafter.
