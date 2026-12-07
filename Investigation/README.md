@@ -77,7 +77,8 @@ SearchRequestAutomation buys these PLSRs and already parses them (`parsers/plsr_
 - ~~Where does the operator name come from?~~ The SharePoint Project Registry (Firm). Built as `JOBINFO`, see [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup).
 - ~~Which tables do you tick for a wellsite job, and how do you limit them to the pad (query area)?~~ Drafter's choice; a rectangle (see above).
 - ~~Does the data go in as live Map layers, or is it exported/imported?~~ Saved as SDF, then brought in (see above).
-- What is a "profile", and where are the profile files kept?
+- ~~What is a "profile", and where are the profile files kept?~~ A `MAPIMPORT` import profile: `O:\IGI\Cad Support\Template\Import Profiles\DIDS All.ipf` (layer = `disp_type`, every column → object data table `dids`, closed polylines, UTM83-11). Found 2026-12-07 in SearchRequestAutomation `docs/explore/dids-export.md`, which has the drafters' full DIDS steps.
+- **Already exists:** SearchRequestAutomation writes `Job Info\Shapes\dids.sdf` (+ `crownlandreservations.sdf`) straight from Postgres, 200 m around the search quarters: 221 of 600 job folders in 2026 have one. Drafters' Shapes folders also hold other tables (`surface_hole`, `bottom_hole`, `pipelines`, `residences`, `altalis_hydro_polygon`, `grizzly_bear_zone`…).
 - ~~What does "DIDS ALL" do?~~ It's `DIDSLAYERS` (see above).
 - What exactly is the "create object data" step?
 ## Ideas for the standard

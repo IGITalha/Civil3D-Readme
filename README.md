@@ -10,7 +10,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 |---|---|---|
 | **WNH** (Well Name Header, LISP) | Live on `O:` (picking version + Esc layer fix, 2026-12-04) | Drafter feedback; open questions in [DECISIONS.md](DECISIONS.md) §A |
 | **Area Tables** (LISP) | Discovery done, ARTS review on a copy | See [LISP/Area Tables - Discovery.md](LISP/Area%20Tables%20-%20Discovery.md) |
-| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed. **Own repo since 2026-12-07:** [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Registry CSV on `O:` (no secret, C11). **County and townships from the PLSR; draws the townships with TWP (C13–C16). Tested in Civil 3D 2026-12-07: works.** Release the sync job v2.1.0; then background data from Postgres |
+| **Job Setup** (C# DLL, `JOBINFO`) | Works in Civil 3D (2026-12-04), not deployed. **Own repo since 2026-12-07:** [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | Registry CSV on `O:` (no secret, C11). **County and townships from the PLSR; draws the townships with TWP (C13–C17). Tested in Civil 3D 2026-12-07: works.** | **Tomorrow (2026-12-08): fractional township drawn as unsurveyed** (TWP fails; solve it in our DLL, don't touch TWP). Then DIDS from Postgres. Release the sync job v2.1.0 |
 | **Full automation** (investigation) | Drafters' background data steps written down (query, SDF, profile, `DIDSLAYERS`); company layer list saved in [Standards/](Standards/README.md) (not pushed yet) | Watch one DIDS import: the profile file and the "create object data" step |
 
 ## What's where
