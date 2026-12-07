@@ -73,8 +73,9 @@ See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-a
 | C7 | 2026-12-04 | **Don't touch anything existing.** No changes to `O:`, the CSF dialog, routines or load lines. `JOBINFO` only runs when typed. | Don't disrupt the drafters' flow | User |
 | C8 | 2026-12-04 | Use the SearchRequestAutomation SharePoint login **read-only, for now**. Secrets live in `%APPDATA%`, never in git. | That login can also write, so IT should make a read-only one before drafters get it | User / Claude |
 | C9 | 2026-12-07 | Job Setup moves to **its own repo**. Both READMEs are kept up to date with the complete setup. | It will grow into its own project | User |
+| C10 | 2026-12-07 | **No new login from IT.** Keep using the SearchRequestAutomation SharePoint login, also for drafters. The code stays read-only (GET only). Replaces the "for now" in C8. | User decision | User |
 
 ### Open questions (Job Setup)
 1. Operator names for clients not in the list yet: Jupiter Resources, ConocoPhillips, Megalodon, Bonterra, Parallax, Devon, Modern, Ovintiv…
-2. Read-only SharePoint login from IT.
+2. How the SharePoint secret gets onto drafters' computers when we deploy (it can write to all of SharePoint, so it shouldn't be handed around loosely).
 3. Can the Calcer's output be changed (data layers proposal in [Investigation/README.md](Investigation/README.md))?
