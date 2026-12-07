@@ -57,3 +57,24 @@ Who: **User** = drafter (project owner) · **Manager** = confirmed with the user
 
 ### Open questions (Area Tables)
 See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-acres convention, tolerance, the 23022 extension, hand-made rows, DAREA and CSF, Freehold scope, test jobs.
+
+---
+
+## C. Job Setup and full automation (2026-12-04)
+
+| # | Date | Decision | Why | Who |
+|---|---|---|---|---|
+| C1 | 2026-12-04 | **One big tool made of pieces.** Each piece (job info, background data, WNH, Area Tables…) is also its own command. Pieces share information through the **drawing properties**. | Pieces can be used alone; no extra files to keep in step | User |
+| C2 | 2026-12-04 | **Operator comes from the SharePoint Project Registry** (Firm), stored once in the drawing properties | The registry is where jobs are set up; Postgres doesn't hold the client | User |
+| C3 | 2026-12-04 | The registry's LSD-SEC-TWP-RGE-MER is the **area of interest**, not the well location | User | User |
+| C4 | 2026-12-04 | Build it as a **C# .NET DLL** (.NET 10, latest C#) | LISP can't reach SharePoint or Postgres; Civil 3D 2026 runs on .NET 10 | User |
+| C5 | 2026-12-04 | First piece: **`JOBINFO`**. Job No. from the folder (`W:\2025\25475`), Operator from the registry. Writes the same `Job No.` / `Operator` properties as the CSF dialog. | Works with WNH and the title block without changing anything existing | User / Claude |
+| C6 | 2026-12-04 | **Client list kept in the code** (`ClientNames.cs`), spelled exactly as the registry's Firm. `Client Name.ini` is not read or changed. | User: "have it in our code". Exact spelling stops wrong matches (Whitecap). | User |
+| C7 | 2026-12-04 | **Don't touch anything existing.** No changes to `O:`, the CSF dialog, routines or load lines. `JOBINFO` only runs when typed. | Don't disrupt the drafters' flow | User |
+| C8 | 2026-12-04 | Use the SearchRequestAutomation SharePoint login **read-only, for now**. Secrets live in `%APPDATA%`, never in git. | That login can also write, so IT should make a read-only one before drafters get it | User / Claude |
+| C9 | 2026-12-07 | Job Setup moves to **its own repo**. Both READMEs are kept up to date with the complete setup. | It will grow into its own project | User |
+
+### Open questions (Job Setup)
+1. Operator names for clients not in the list yet: Jupiter Resources, ConocoPhillips, Megalodon, Bonterra, Parallax, Devon, Modern, Ovintiv…
+2. Read-only SharePoint login from IT.
+3. Can the Calcer's output be changed (data layers proposal in [Investigation/README.md](Investigation/README.md))?

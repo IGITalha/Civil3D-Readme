@@ -38,7 +38,7 @@ Existing wells are brought into the drawing from the company **PostGIS** databas
 - **New** drill paths are calculated by the **Calcer**. Out of scope for this part.
 
 **Open questions**
-- Where does the operator name (and the other page 1 details) come from?
+- ~~Where does the operator name come from?~~ The SharePoint Project Registry (Firm). Built as `JOBINFO`, see [DotNet/JobSetup](../DotNet/JobSetup/README.md).
 - Which tables do you tick for a wellsite job, and how do you limit them to the pad (query area)?
 - Does the data go in as live Map layers, or is it exported/imported (SDF, `MAPIMPORT`) onto `ERCB Wells - Directional_Lines`, `well_bore`, `bottom_hole`?
 ## Ideas for the standard
@@ -58,4 +58,4 @@ Existing wells are brought into the drawing from the company **PostGIS** databas
 - **Operator:** pulled once from the SharePoint **Project Registry** (Firm) and stored in the drawing properties.
 - **Registry LSD-SEC-TWP-RGE-MER** = the area of interest (where to query and build), not the well location.
 
-Open: can the Calcer's output be changed? Is the operator taken from SharePoint or Postgres?
+Open: can the Calcer's output be changed?

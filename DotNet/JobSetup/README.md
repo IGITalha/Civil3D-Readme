@@ -2,6 +2,12 @@
 
 A C# add-in for Civil 3D 2026. It's the first piece of a bigger job setup tool. Each piece will also work on its own, and the pieces share information through the drawing properties.
 
+## Status (2026-12-07)
+
+- `JOBINFO` works in Civil 3D 2026 (tested 2026-12-04). **Not deployed to drafters.**
+- Moving out of `Civil3D-Readme/DotNet/JobSetup` into **its own repo**. The page 1 notes and decisions stay in `Civil3D-Readme` (README.md, DECISIONS.md §C). When something changes, update both READMEs.
+- Next: more clients, a read-only SharePoint login, then the background data piece.
+
 ## What it does
 
 Command **`JOBINFO`** fills in two drawing properties:
@@ -40,7 +46,7 @@ Command **`JOBINFO`** fills in two drawing properties:
 
 ## Build
 
-Needs the .NET 10 SDK and Civil 3D 2026 installed (Civil 3D 2026 runs on .NET 10, and the project references AutoCAD's own DLLs).
+Needs the .NET 10 SDK and Civil 3D 2026 installed (Civil 3D 2026 runs on .NET 10). The project references AutoCAD's own DLLs (`acmgd`, `acdbmgd`, `accoremgd`) from `C:\Program Files\Autodesk\AutoCAD 2026` (`AcadDir` in [JobSetup.csproj](JobSetup.csproj)); change it if AutoCAD is installed elsewhere.
 
 ```
 dotnet build -c Release
