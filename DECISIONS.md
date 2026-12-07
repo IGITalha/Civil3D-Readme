@@ -74,8 +74,9 @@ See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-a
 | C8 | 2026-12-04 | Use the SearchRequestAutomation SharePoint login **read-only, for now**. Secrets live in `%APPDATA%`, never in git. | That login can also write, so IT should make a read-only one before drafters get it | User / Claude |
 | C9 | 2026-12-07 | Job Setup moves to **its own repo**. Both READMEs are kept up to date with the complete setup. | It will grow into its own project | User |
 | C10 | 2026-12-07 | **No new login from IT.** Keep using the SearchRequestAutomation SharePoint login, also for drafters. The code stays read-only (GET only). Replaces the "for now" in C8. | User decision | User |
+| C11 | 2026-12-07 | **`JOBINFO` reads the Project Registry from a CSV on `O:`** (`O:\IGI\Cad Support\Project Registry\Project_Registry.csv`), written every 5 minutes by the user's Project Registry sync job. The SharePoint code and login are removed from Job Setup. Replaces C8 and C10. | A SharePoint secret on drafter PCs could be copied and used from anywhere, with write access to all of SharePoint. The CSV needs no secret; drafters only read a folder they can already see. | User / Claude |
 
 ### Open questions (Job Setup)
 1. Operator names for clients not in the list yet: Jupiter Resources, ConocoPhillips, Megalodon, Bonterra, Parallax, Devon, Modern, Ovintiv…
-2. How the SharePoint secret gets onto drafters' computers when we deploy (it can write to all of SharePoint, so it shouldn't be handed around loosely).
+2. C Group Energy Inc, Ramdar Resource Management Ltd and Vesta Energy Ltd are in the client list but not in the registry CSV. Do they have jobs?
 3. Can the Calcer's output be changed (data layers proposal in [Investigation/README.md](Investigation/README.md))?
