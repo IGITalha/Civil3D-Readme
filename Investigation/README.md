@@ -55,6 +55,24 @@ Existing wells are brought into the drawing from the company **PostGIS** databas
 
 Types not in the lists stay on their own layer. **Not confirmed yet:** that the DIDS profile is what puts each disposition on a layer named after its type code (that's what the routine expects).
 
+### The township and the PLSR (Talha, 2026-12-07)
+
+- **`TWP`** opens the **A.T.S. 4.1 Twp Builder** window (from an existing company DLL, not ours): Township, Range, Meridian, **UNSURVEYED TERRITORY** tick box, annotative scale, then **Draw!**. One township per draw.
+- Drafters decide surveyed/unsurveyed from the **PLSR**: `W:\<year>\<job>\Job Info\Titles\`, the latest one. The PLSR is the most reliable, cleanest source.
+- The PLSR's **Municipal District / County** goes in the drawing property **`County`** (placeholder "County or Municipal District"), e.g. GREENVIEW NO. 16.
+
+**What the PLSR XML holds** (checked 2026-12-07 on all 2025 and 2026 job folders, read only):
+
+| | |
+|---|---|
+| Files | `<job> PLSR <date>.XML` next to the PDF; often several per job. **Latest = `ReportRunDate` inside the XML** (file names vary: `II`, different date formats). |
+| Coverage | 334 of 1,100 job folders have a PLSR XML. Without one: registry, then the drafter. |
+| Land | `RequestedLand/LandId` = `W6-07-061-06-SE` (Mer-Rge-Twp-Sec-Quarter) with `SurveyStatus`: Unsurveyed 887, Surveyed 102, Partly Surveyed 6 quarters. |
+| Townships per job | 1: 286 jobs, 2: 38, 3: 7, 4: 2 |
+| Municipality | `GeoAdminArea` with Name `MUNICIPAL DISTRICT` or `COUNTY`; the value is in `AreaName`: GREENVIEW NO. 16 (283 jobs), YELLOWHEAD COUNTY, BRAZEAU COUNTY, COUNTY OF LEDUC… 7 jobs touch two. |
+
+SearchRequestAutomation buys these PLSRs and already parses them (`parsers/plsr_xml.py`).
+
 **Open questions**
 - ~~Where does the operator name come from?~~ The SharePoint Project Registry (Firm). Built as `JOBINFO`, see [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup).
 - ~~Which tables do you tick for a wellsite job, and how do you limit them to the pad (query area)?~~ Drafter's choice; a rectangle (see above).
