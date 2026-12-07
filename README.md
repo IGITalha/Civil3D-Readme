@@ -23,6 +23,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 | [Investigation/](Investigation/README.md) | Full page 1 automation: findings and the agreed design |
 | [Civil3D-2026-LISP-Config-README.md](Civil3D-2026-LISP-Config-README.md) | What loads when Civil 3D 2026 starts (`O:\IGI\Cad Support\AutoCAD 2026`) |
 | [Civil3D-2027-LISP-Config-README.md](Civil3D-2027-LISP-Config-README.md) | Same for 2027 |
+| [Standards/](Standards/README.md) | **Company layer list** (142 layers, from the CAD manager, 2026-12-07). The reference for any tool that uses layers. |
 | [Well-Naming-Rules.md](Well-Naming-Rules.md) | Official well naming rules |
 | [Learning/](Learning/README.md) | Concepts in plain words (CSF, well types…) |
 | [tools/](tools/) | Helper scripts (strike tracts, page 1 doc) |
