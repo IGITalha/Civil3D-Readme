@@ -37,10 +37,31 @@ Existing wells are brought into the drawing from the company **PostGIS** databas
 - Well tables are in schema **`ihs`** (e.g. `ihs.well_bore`, `ihs.surface_hole`).
 - **New** drill paths are calculated by the **Calcer**. Out of scope for this part.
 
+### Data in: the drafters' steps (Talha, 2026-12-07)
+
+1. **Which tables:** it depends on the job. All of it, DIDS included, comes from `postgis20`. **The tool must let the drafter choose the tables.**
+2. **Area:** Add to Map **with Query**, a rectangle; they take whatever touches the rectangle.
+3. **Into the drawing:** they save the data as **SDF**, then bring the SDF in.
+   - If the table has a **profile**, they apply it. DIDS has one; after that they run **`DIDSLAYERS`**.
+   - If there is no profile, they use something like **"create object data"** (Talha isn't sure of the exact name).
+
+**`DIDSLAYERS`** (in `Integrated Geomatics-2026.lsp` on `O:`; read 2026-12-07). It moves every object from the disposition-type layers onto three layers:
+
+| To layer | From layers (disposition type codes) |
+|---|---|
+| `Dids-Activities-Leases` | EZE EAS PEZ ISP LOC DLO PLC MLL DML PML MSL DMS PMS PIL DPI PPI REA PRA REC PRL SMC SME PSL SML PSM VCE RVC RML FRD RRD RDS RSC |
+| `Dids-Activities-RW` | PLA DPL PPA ROE PRE ROW PRD |
+| `Dids-Activities-Other` | CNC CNT CUP DHR DRS FDL FDS FGA FGL GRL PGL GRP PGP GRR HRS KRS MLP PMP MTS PHP PLS PRS PSH PNT |
+
+Types not in the lists stay on their own layer. **Not confirmed yet:** that the DIDS profile is what puts each disposition on a layer named after its type code (that's what the routine expects).
+
 **Open questions**
 - ~~Where does the operator name come from?~~ The SharePoint Project Registry (Firm). Built as `JOBINFO`, see [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup).
-- Which tables do you tick for a wellsite job, and how do you limit them to the pad (query area)?
-- Does the data go in as live Map layers, or is it exported/imported (SDF, `MAPIMPORT`) onto `ERCB Wells - Directional_Lines`, `well_bore`, `bottom_hole`?
+- ~~Which tables do you tick for a wellsite job, and how do you limit them to the pad (query area)?~~ Drafter's choice; a rectangle (see above).
+- ~~Does the data go in as live Map layers, or is it exported/imported?~~ Saved as SDF, then brought in (see above).
+- What is a "profile", and where are the profile files kept?
+- ~~What does "DIDS ALL" do?~~ It's `DIDSLAYERS` (see above).
+- What exactly is the "create object data" step?
 ## Ideas for the standard
 
 (New layers, blocks or rules we might need. Each one is listed with the reason for it.)
