@@ -81,6 +81,7 @@ SearchRequestAutomation buys these PLSRs and already parses them (`parsers/plsr_
 - **Already exists:** SearchRequestAutomation writes `Job Info\Shapes\dids.sdf` (+ `crownlandreservations.sdf`) straight from Postgres, 200 m around the search quarters: 221 of 600 job folders in 2026 have one. Drafters' Shapes folders also hold other tables (`surface_hole`, `bottom_hole`, `pipelines`, `residences`, `altalis_hydro_polygon`, `grizzly_bear_zone`…).
 - ~~What does "DIDS ALL" do?~~ It's `DIDSLAYERS` (see above).
 - What exactly is the "create object data" step?
+- **2026-12-08:** DIDS from the database tested in Civil 3D: works. `JOBINFO` now lists **every data set** (222 map tables; backups hidden); each goes on its import profile's layer, or a layer named after the table. Before that, `JOBINFO` could bring DIDS in straight from `postgis20` the way the profile does (layer = `disp_type`, object data `dids`, then `DIDSLAYERS`). See the DIDS section of the [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) README.
 ## Ideas for the standard
 
 (New layers, blocks or rules we might need. Each one is listed with the reason for it.)
