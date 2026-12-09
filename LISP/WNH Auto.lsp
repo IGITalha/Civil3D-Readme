@@ -425,7 +425,9 @@
                                                      ": written as vertical (A25).")))
                    name  (wnha-drop-word name typ)
                    typ   ""))
-           (setq olds (append olds (list (list e (car row) (if path T nil) typ name uwi)))))))))
+           (setq notes (append notes (list (strcat "Existing wellhead " (wnha-pt e) " = licence " lic " (AER surface hole "
+                                                   (rtos (distance e (car (car near))) 2 2) " m away).")))
+                 olds  (append olds (list (list e (car row) (if path T nil) typ name uwi)))))))))
   (list olds stuck notes))
 
 ;;; Upper-case names of the object data tables in the drawing
