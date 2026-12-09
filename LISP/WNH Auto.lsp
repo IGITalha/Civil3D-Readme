@@ -412,7 +412,7 @@
                                                      (strcat "Nearest: licence " (cadr (wnha-nearest-row e shs)) ", "
                                                              (rtos (distance e (car (wnha-nearest-row e shs))) 2 2) " m away at "
                                                              (wnha-pt (car (wnha-nearest-row e shs))) ".")
-                                                     "None could be read (0 points with surface_hole object data).")))))))
+                                                     "None could be read (0 points with surface_hole object data)."))))))
           ((vl-some (function (lambda (x) (/= (cadr x) lic))) (cdr near))
            (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": more than one AER surface hole within "
                                                    (rtos WNHA_SH_TOL 2 0) " m (licences "
