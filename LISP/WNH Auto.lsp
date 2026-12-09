@@ -15,10 +15,8 @@
 ;;;   Topo-BH-Symbols           one bottom hole symbol per new well (any
 ;;;                             block / state, or a POINT)
 ;;;   Topo-WC-Future            future well centres (skipped)
-;;;   Topo-WH-Existing          existing wellheads (2026-12-09). An existing
-;;;                             HZ / DD well has its path on Drill Path - HZ /
-;;;                             DD from the wellhead; a vertical one has a
-;;;                             bottom hole symbol on the wellhead.
+;;;   Topo-WH-Existing          existing wellheads (2026-12-09). Their names
+;;;                             come from the AER data (A25), not the drawing.
 ;;; WNHLAYERS creates them (same look as Drill Path / Topo-WC-Symbols).
 ;;;
 ;;; What it reads (nothing is guessed):
@@ -31,11 +29,14 @@
 ;;;                and/or a bottom hole symbol on that spot
 ;;;   Type         the path's layer (HZ / DD); vertical = none
 ;;;   Operator     the "Operator" drawing property
-;;;   Existing     every wellhead on Topo-WH-Existing, read like a new well
-;;;                (path layer = type, bottom hole symbol on it = vertical).
-;;;                Listed for clients that list them (Tourmaline); always
-;;;                counted for 100/102. UWI from a "Bottom Hole 102/.." label,
-;;;                else 100 with a warning (the drawing doesn't say).
+;;;   Existing     every wellhead on Topo-WH-Existing. Its name is the AER
+;;;                one, from the data JOBINFO brings in (object data):
+;;;                surface_hole point on the wellhead -> licence number ->
+;;;                bottom_hole point with that licence -> well_name, well_uwi.
+;;;                AER name says HZ / DD but no well_bore line with that
+;;;                licence: written without the HZ / DD (vertical), with a
+;;;                note (A25, 25420). Listed for clients that list them
+;;;                (Tourmaline); always counted for 100/102.
 ;;;                Nothing on that layer: the old way - AER survey lines that
 ;;;                start on the pad, type from the "HZ or DD" property.
 ;;;   Order        the order the paths were drawn in (no rule agreed yet)
@@ -56,6 +57,11 @@
 (setq WNHA_BH_LAYER "Topo-BH-Symbols")
 (setq WNHA_FUTURE_LAYER "Topo-WC-Future")
 (setq WNHA_EXIST_LAYER "Topo-WH-Existing")
+;;; AER well data brought in by JOBINFO: object data tables (= database tables)
+(setq WNHA_SH_TABLE "surface_hole")
+(setq WNHA_BH_TABLE "bottom_hole")
+(setq WNHA_WB_TABLE "well_bore")
+(setq WNHA_SH_TOL 5.0)				; a surface_hole point within this (m) of a wellhead is that well (trial value)
 (setq WNHA_TOL 0.5)				; a symbol counts as "on" a point within this (m)
 ;;; Official ATS LSD polygons (JOBINFO brings in the ats_lsd data set): layer
 ;;; and object data table, each polygon with lsd / sec / twp / rge / mer
@@ -147,13 +153,14 @@
 ;;; ---- The run ----------------------------------------------------------------
 ;;; Returns (wells stuck notes). stuck = things that stop it; notes = things
 ;;; to look at that don't stop it. wells are shown even when it's stuck.
-(defun wnha-run (/ secs found news olds stuck notes op typ aer wells)
+(defun wnha-run (/ secs found news olds exs stuck notes op typ aer wells)
   (setq secs  (wnh-section-labels)
         found (wnha-find-wells)
         news  (car found)
         stuck (cadr found)
         notes (caddr found)
         olds  (cadddr found)
+        exs   olds
         op    (wnh-prop "Operator"))
   (if (null secs)
     (setq stuck (append stuck (list (strcat "No section labels (MTEXT on layer \"" WNH_SECTION_LAYER
@@ -168,6 +175,10 @@
       (cond
         ;; existing wellheads on their own layer
         (olds
+         (setq found (wnha-existing-aer olds)
+               olds  (car found)
+               stuck (append stuck (cadr found))
+               notes (append notes (caddr found)))
          (setq notes (append notes (list (strcat (itoa (length olds)) " existing well(s) on \"" WNHA_EXIST_LAYER "\""
                                                  (if (wnh-client-opt op 2)
                                                    ", all listed. Page 1 may list fewer."
@@ -189,7 +200,7 @@
            (setq stuck (append stuck (list (strcat "Existing wells to list, but their type is unknown: the \"HZ or DD\""
                                                    " property is \"" typ "\". Put them on \"" WNHA_EXIST_LAYER "\"."))))))
         )
-      (setq wells (wnha-get-wells news olds typ secs op))
+      (setq wells (wnha-get-wells news olds typ secs op (and exs T)))
       (setq notes (append notes (list "Order: the order the paths were drawn in. No order rule agreed yet.")))))
   ;; Where the LS-SEC-TWP-RGE came from
   (setq notes
@@ -210,8 +221,8 @@
 
 ;;; ---- Finding the wells --------------------------------------------------------
 ;;; Returns (news stuck notes); news = ((wellCentre bottomHole hasPath type) ...)
-;;; and olds = existing wells on WNHA_EXIST_LAYER, same form
-(defun wnha-find-wells (/ typed pieces old syms bhs futs exs usedbh usedex news olds stuck notes
+;;; and olds = existing wellhead points on WNHA_EXIST_LAYER
+(defun wnha-find-wells (/ typed pieces old syms bhs futs exs usedbh news olds stuck notes
                           starts ends typs bh near s ex)
   (foreach lt WNHA_PATH_LAYERS
     (foreach v (wnha-pieces (car lt)) (setq typed (cons (cons v (cdr lt)) typed))))
@@ -259,15 +270,16 @@
                                                    "). Which one is the bottom hole?")))))
          (T
           ;; bottom hole = the path's end; a symbol there is ideal, not required.
-          ;; A path from an existing wellhead is an existing well.
+          ;; A path from an existing wellhead isn't a new well (its name comes
+          ;; from the AER data).
           (setq ex (wnh-nearest-within (car starts) exs 1.0))
           (if ex
-            (setq olds   (append olds (list (list (car starts) (car ends) T (car typs))))
-                  usedex (cons ex usedex))
+            (setq notes (append notes (list (strcat "Path from existing wellhead " (wnha-pt (car starts))
+                                                    " ignored (existing wells come from the AER data)."))))
             (setq news (append news (list (list (car starts) (car ends) T (car typs))))))
-          (if bh
-            (setq usedbh (cons bh usedbh))
-            (setq notes (append notes (list (strcat (if ex "Existing wellhead " "Well centre ") (wnha-pt (car starts))
+          (if (or bh ex)
+            (if bh (setq usedbh (cons bh usedbh)))
+            (setq notes (append notes (list (strcat "Well centre " (wnha-pt (car starts))
                                                     ": no bottom hole symbol at the path's end ("
                                                     (wnha-pt (car ends)) "); used the path's end. Ideally put one on \""
                                                     WNHA_BH_LAYER "\".")))))
@@ -280,16 +292,10 @@
                                                     (itoa (length comp)) " pieces (one polyline per well is the standard).")))))))))
     )
 
-  ;; Existing wellheads with no path: vertical if a bottom hole symbol is on
-  ;; them, otherwise we can't tell
+  ;; A bottom hole symbol on an existing wellhead isn't a new vertical well
   (foreach e exs
-    (if (not (vl-some (function (lambda (u) (equal u e 1e-6))) usedex))
-      (if (setq bh (wnh-nearest-within e bhs WNHA_TOL))
-        (setq olds   (append olds (list (list e e nil "")))
-              usedbh (cons bh usedbh))
-        (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": no path from it and no bottom hole symbol on it."
-                                                " HZ / DD: draw its path on \"Drill Path - HZ\" / \"- DD\"; vertical: put a bottom"
-                                                " hole symbol on it (\"" WNHA_BH_LAYER "\").")))))))
+    (if (setq bh (wnh-nearest-within e bhs WNHA_TOL)) (setq usedbh (cons bh usedbh))))
+  (setq olds exs)
 
   ;; Vertical wells (no path): a well centre symbol and a bottom hole symbol
   ;; on the same spot, or just one of them (Talha, 2026-12-08).
@@ -376,13 +382,97 @@
   (vl-some (function (lambda (s) (if (< (distance p (car s)) 1.0) (cadr s)))) syms))
 
 
+;;; ---- Existing wells from the AER data (A25) ---------------------------------
+;;; exs = wellhead points. Returns (olds stuck notes), olds =
+;;; ((wellhead bottomHole hasPath type name uwi) ...).
+(defun wnha-existing-aer (exs / tabs shs bhs wbs stuck notes olds near lic rows row name typ path uwi)
+  (setq tabs (wnha-od-tables))
+  (foreach t1 (list WNHA_SH_TABLE WNHA_BH_TABLE WNHA_WB_TABLE)
+    (if (not (member (strcase t1) tabs))
+      (setq stuck (append stuck (list (strcat "No \"" t1 "\" object data in the drawing. Bring the AER wells in with JOBINFO"
+                                              " (surface_hole, bottom_hole, well_bore) to name the existing wells."))))))
+  (if (null stuck)
+    (progn
+      (setq shs (wnha-od-ents "POINT" WNHA_SH_TABLE '("well_licence_number"))
+            bhs (wnha-od-ents "POINT" WNHA_BH_TABLE '("well_licence_number" "well_name" "well_uwi"))
+            wbs (mapcar 'cadr (wnha-od-ents "LWPOLYLINE,POLYLINE" WNHA_WB_TABLE '("well_licence_number"))))
+      (foreach e exs
+        (setq near (vl-sort (vl-remove-if-not (function (lambda (x) (<= (distance e (car x)) WNHA_SH_TOL))) shs)
+                            (function (lambda (a b) (< (distance e (car a)) (distance e (car b))))))
+              lic  (cadr (car near)))
+        (cond
+          ((null near)
+           (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": no AER surface hole (surface_hole data) within "
+                                                   (rtos WNHA_SH_TOL 2 0) " m. Is the wellhead on the right spot, or the AER data missing here?")))))
+          ((vl-some (function (lambda (x) (/= (cadr x) lic))) (cdr near))
+           (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": more than one AER surface hole within "
+                                                   (rtos WNHA_SH_TOL 2 0) " m (licences "
+                                                   (wnha-commas (mapcar 'cadr near)) "). Which well is it?")))))
+          ((null (setq rows (vl-remove-if-not (function (lambda (x) (= (cadr x) lic))) bhs)))
+           (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) " (licence " lic
+                                                   "): no AER bottom hole with that licence in the drawing. Bring bottom_hole in over a bigger area.")))))
+          (T
+           ;; one bottom hole per leg; the first event (/0) gives the name
+           (setq row  (cond ((vl-some (function (lambda (x) (if (wcmatch (nth 3 x) "*/0") x))) rows)) ((car rows)))
+                 name (vl-string-trim " " (caddr row))
+                 typ  (cond ((member "HZ" (wnh-split name " ")) "HZ") ((member "DD" (wnh-split name " ")) "DD") (T ""))
+                 path (member lic wbs)
+                 uwi  (strcat "1" (substr (nth 3 row) 1 2)))
+           (if (vl-some (function (lambda (x) (/= (vl-string-trim " " (caddr x)) name))) rows)
+             (setq notes (append notes (list (strcat "Licence " lic ": the AER legs have different names; used " name " (" (nth 3 row) ")")))))
+           (if (and (/= typ "") (not path))
+             (setq notes (append notes (list (strcat "AER name " name " says " typ ", but there's no well_bore line for licence " lic
+                                                     ": written as vertical (A25).")))
+                   name  (wnha-drop-word name typ)
+                   typ   ""))
+           (setq olds (append olds (list (list e (car row) (if path T nil) typ name uwi)))))))))
+  (list olds stuck notes))
+
+;;; Upper-case names of the object data tables in the drawing
+(defun wnha-od-tables (/ l)
+  (if (and (boundp 'ade_odtablelist) ade_odtablelist)
+    (progn (setq l (vl-catch-all-apply 'ade_odtablelist nil))
+           (if (vl-catch-all-error-p l) nil (mapcar 'strcase l)))))
+
+;;; ((point field1 field2 ...) ...) for each Model object of type etype with
+;;; a record in the object data table. Text fields as text; licence numbers
+;;; without leading zeros so "0472309" and 472309 match.
+(defun wnha-od-ents (etype table fields / ss i en f out)
+  (if (setq ss (ssget "_X" (list (cons 0 etype) '(410 . "Model"))))
+    (progn
+      (setq i 0)
+      (while (< i (sslength ss))
+        (setq en (ssname ss i)
+              i  (1+ i)
+              f  (mapcar (function (lambda (c) (vl-catch-all-apply 'ade_odgetfield (list en table c 0)))) fields))
+        (if (not (vl-some (function (lambda (x) (or (null x) (vl-catch-all-error-p x)))) f))
+          (setq out (cons (cons (wnh-2d (wnh-dxf 10 (entget en)))
+                                (mapcar (function (lambda (x c) (wnha-od-str x (= c "well_licence_number")))) f fields))
+                          out))))))
+  out)
+
+(defun wnha-od-str (x lic)
+  (setq x (if (numberp x) (rtos x 2 0) x))
+  (if lic (itoa (atoi x)) x))
+
+;;; name without one word ("TOURMALINE HZ SMOKY 8-1-57-2" - "HZ")
+(defun wnha-drop-word (name word)
+  (wnha-join (vl-remove word (wnh-split name " "))))
+(defun wnha-join (lst / s)
+  (setq s "")
+  (foreach x lst (setq s (strcat s (if (= s "") "" " ") x)))
+  s)
+
+
 ;;; ---- Names --------------------------------------------------------------------
 ;;; Like WNH's wnh-get-wells, but each existing well has its own type.
-;;; news / olds = ((wellCentre bottomHole hasPath type) ...). With no olds,
-;;; existing wells come from the AER survey lines (WNH's way) with type typ.
+;;; news = ((wellCentre bottomHole hasPath type) ...); olds = the same plus
+;;; (name uwi) from the AER data, and the AER name is used as it is. With no
+;;; wellheads on the layer (onlayer nil), existing wells come from the AER
+;;; survey lines (WNH's way), type typ.
 ;;; New and existing wells go through wnh-wells-from-paths together, so each
 ;;; "Bottom Hole 102/.." label goes to one well.
-(defun wnha-get-wells (news olds typ secs op / strike smap recs r k all bhs tr sl uwi loc out)
+(defun wnha-get-wells (news olds typ secs op onlayer / strike smap recs r k all bhs tr sl uwi loc out)
   (setq strike       (car (wnh-check-strike (wnh-prop "Strike Area")))
         *wnh-header* (wnh-header-texts)
         smap         (wnh-header-strikes *wnh-header*)
@@ -393,14 +483,12 @@
     (setq all  (append all (list (append (car recs) (list (nth 3 w) (setq k (1+ k)) (nth 2 w)))))
           recs (cdr recs)))
   (setq k 1000)
-  (if olds
+  (if onlayer
     (foreach w olds
-      (setq r    (wnh-set-nth (car recs) 10 T)
+      (setq r    (wnh-set-nth (wnh-set-nth (car recs) 10 T) 1 (nth 5 w))
             recs (cdr recs))
-      (if (null (nth 1 r))
-        (setq r (wnh-set-nth r 7 (append (nth 7 r)
-                                         (list "existing well: its UWI isn't in the drawing (no \"Bottom Hole 1xx/..\" label), so it's numbered from this drawing's wells only - check (page 1 may say 102)")))))
-      (setq all (append all (list (append r (list (nth 3 w) (setq k (1+ k)) (nth 2 w)))))))
+      ;; + (type order hasPath name)
+      (setq all (append all (list (append r (list (nth 3 w) (setq k (1+ k)) (nth 2 w) (nth 4 w)))))))
     (foreach r (wnh-existing-wells (mapcar (function (lambda (n) (list (car n) (cadr n)))) news) secs)
       (setq all (append all (list (append r (list typ (setq k (1+ k)) T)))))))
   (setq bhs (wnh-assign-uwis all secs))
@@ -411,10 +499,10 @@
   ;; bh = (key uwi ls sec twp rge point warnings sur bhLegal existing surPoint type order hasPath)
   (foreach bh bhs
     (setq tr  (list (nth 4 bh) (nth 5 bh))
-          sl  (wnh-strike-for bh tr strike smap)
+          sl  (if (nth 15 bh) (list "") (wnh-strike-for bh tr strike smap))	; AER name: no strike lookup
           uwi (cond ((nth 1 bh)) ("100"))
           loc (strcat (nth 2 bh) "-" (nth 3 bh) "-" (car tr) "-" (cadr tr)))
-    (setq out (cons (list (wnh-build-name op uwi (nth 12 bh) (car sl) loc)
+    (setq out (cons (list (cond ((nth 15 bh)) ((wnh-build-name op uwi (nth 12 bh) (car sl) loc)))
                           nil
                           (append (nth 7 bh) (cdr sl))
                           (nth 8 bh)
