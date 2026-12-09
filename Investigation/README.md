@@ -143,6 +143,8 @@ Open: can the Calcer's output be changed?
 - **Open:** (1) what rule drafters use for the LS of a well centre in a road allowance; (2) how much `ats_lsd` `JOBINFO` should bring in so the bottom holes are covered (e.g. the whole townships in the list).
 - Page 1 order here: 9-5, 8-5, 1-5, 13-1 = well centres north-east to south-west along the row (one data point).
 - **On hold (Talha):** the DRILLED wording rules (HZ / DD / vertical / mixed), THEORETIC and the "&" joiner. Talha will go through different plans first. Freehold: not now.
+- **WNHAUTO run, 2026-12-09 (paths on the trial layers):** the 4 new names right, in the reverse order of page 1. No `ats_lsd` in that copy, so the new wells' LS came from the section labels: LS 8-1-57-2 instead of 5-6-57-1. Existing: only the HZ one (AER line), as `TOURMALINE HZ SMOKY 5-1-57-2` without its 102; the vertical `TOURMALINE SMOKY 8-1-57-2` missed (no AER line). The existing wells' type came from the drawing's `HZ or DD` property. Talha confirmed: 8-1-57-2 is vertical, 5-1-57-2 is HZ.
+- **Decided (Talha, DECISIONS A24): existing wellheads on their own layer, `Topo-WH-Existing`,** read like new wells: path from the wellhead on `Drill Path - HZ` / `- DD` = that type; a bottom hole symbol on the wellhead = vertical. Built the same day; to test on 25420.
 
 **Bottom hole layer (Talha's question, 2026-12-08).** Today a new well's bottom hole is only the far end of the drill path. Its symbol shares `Topo-WC-Symbols` with the well centres, and any state is used (26104: "Found WH"). Existing wells already have their own bottom hole layer (`ERCB Wells - BottomHole_AB`, from the AER data).
 
