@@ -17,6 +17,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 ### Pick up here
 
 **Today (2026-12-09): finish the WNHAUTO automation.** Start with 25420:
+- **Test18:** fixed the existing wells, "&", LS 8 and county written invisibly (position "no value") on the template page 1 (it has no "&" to measure).
 - **Test17: title from dispositions + check report.** First tests on 25420: the header ran into the ELEVATIONS / LEGEND boxes (existing page 1 and the template page 1). Next: run Test17, send the Report tab and the "lines written" list.
 - **Built today: template option** (A32, `bin\Test16`, not tested yet): page 1 with lines deleted borrows them from `Well Site.dwt` (read-only, never saved); no page 1 at all → pick one of the template's page 1 layouts and it's copied in. Test: new session, NETLOAD `bin\Test16`, `P1NAMES` on (1) an intact copy of 25420, (2) a copy with page 1 lines deleted, (3) a copy with page 1 deleted.
 - **Built today (later): `P1NAMES` stage 2 = the whole header** (A30, A31; `bin\Test12`, not tested yet): title presets, blocks by surface location, DRILLED lines, county from property / PLSR / typed, preview, Write. Test on a copy of 25420 first.
