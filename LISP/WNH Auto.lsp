@@ -179,13 +179,14 @@
                olds  (car found)
                stuck (append stuck (cadr found))
                notes (append notes (caddr found)))
-         (setq notes (append notes (list (strcat (itoa (length olds)) " existing well(s) on \"" WNHA_EXIST_LAYER "\""
+         (setq notes (append notes (list (strcat (itoa (length exs)) " wellhead(s) on \"" WNHA_EXIST_LAYER "\", "
+                                                 (itoa (length olds)) " named from the AER data"
                                                  (if (wnh-client-opt op 2)
                                                    ", all listed. Page 1 may list fewer."
                                                    ", counted for 100/102 only (this client doesn't list them).")))))
          ;; AER survey lines on the pad with no wellhead there
          (foreach r aer
-           (if (not (wnh-nearest-within (nth 11 r) (mapcar 'car olds) 10.0))
+           (if (not (wnh-nearest-within (nth 11 r) exs 10.0))
              (setq notes (append notes (list (strcat "AER survey line starts on the pad at " (wnha-pt (nth 11 r))
                                                      ", but there's no wellhead on \"" WNHA_EXIST_LAYER
                                                      "\" there: not counted. If it's an existing well, put its wellhead on that layer.")))))))
@@ -396,6 +397,9 @@
       (setq shs (wnha-od-ents "POINT" WNHA_SH_TABLE '("well_licence_number"))
             bhs (wnha-od-ents "POINT" WNHA_BH_TABLE '("well_licence_number" "well_name" "well_uwi"))
             wbs (mapcar 'cadr (wnha-od-ents "LWPOLYLINE,POLYLINE" WNHA_WB_TABLE '("well_licence_number"))))
+      (setq notes (append notes (list (strcat "AER data read: " (itoa (length shs)) " surface hole(s) " (wnha-licences shs) ", "
+                                              (itoa (length bhs)) " bottom hole(s) " (wnha-licences bhs) ", "
+                                              (itoa (length wbs)) " well_bore line(s) (licences " (wnha-commas wbs) ")."))))
       (foreach e exs
         (setq near (vl-sort (vl-remove-if-not (function (lambda (x) (<= (distance e (car x)) WNHA_SH_TOL))) shs)
                             (function (lambda (a b) (< (distance e (car a)) (distance e (car b))))))
@@ -403,7 +407,12 @@
         (cond
           ((null near)
            (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": no AER surface hole (surface_hole data) within "
-                                                   (rtos WNHA_SH_TOL 2 0) " m. Is the wellhead on the right spot, or the AER data missing here?")))))
+                                                   (rtos WNHA_SH_TOL 2 0) " m. "
+                                                   (if shs
+                                                     (strcat "Nearest: licence " (cadr (wnha-nearest-row e shs)) ", "
+                                                             (rtos (distance e (car (wnha-nearest-row e shs))) 2 2) " m away at "
+                                                             (wnha-pt (car (wnha-nearest-row e shs))) ".")
+                                                     "None could be read (0 points with surface_hole object data).")))))))
           ((vl-some (function (lambda (x) (/= (cadr x) lic))) (cdr near))
            (setq stuck (append stuck (list (strcat "Existing wellhead at " (wnha-pt e) ": more than one AER surface hole within "
                                                    (rtos WNHA_SH_TOL 2 0) " m (licences "
@@ -429,6 +438,15 @@
                                                    (rtos (distance e (car (car near))) 2 2) " m away).")))
                  olds  (append olds (list (list e (car row) (if path T nil) typ name uwi)))))))))
   (list olds stuck notes))
+
+;;; Row nearest to p
+(defun wnha-nearest-row (p rows)
+  (car (vl-sort rows (function (lambda (a b) (< (distance p (car a)) (distance p (car b))))))))
+
+;;; "(licences 472309, 460913)"
+(defun wnha-licences (rows / l)
+  (foreach r rows (if (not (member (cadr r) l)) (setq l (append l (list (cadr r))))))
+  (strcat "(licences " (wnha-commas l) ")"))
 
 ;;; Upper-case names of the object data tables in the drawing
 (defun wnha-od-tables (/ l)
