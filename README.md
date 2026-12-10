@@ -16,7 +16,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 ### Pick up here
 
-**Now: Talha tests `P1NAMES` a bit more (`bin\Test19`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
+**Now: Talha tests `P1NAMES` a bit more (`bin\Test20`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
 
 **`P1NAMES` so far** (Job Setup DLL, command `P1NAMES`; rules in DECISIONS A23-A32):
 - **Finds every well with no picking** (stage 1): drill paths (one polyline each on `Drill Path - HZ/DD`), well centres (`Topo-WC-Symbols` on the path end), vertical wells (WC + `Topo-BH-Symbols`), skips `Topo-WC-Future`, existing wellheads on `Topo-WH-Existing`. LSD from `ats_lsd` (road allowance: the LSD to the north / east, A26), strike area from `strike_region` (most recent, abbreviation: A28, A29), existing wells' names from the AER tables (A25), 100 / 102 from the AER UWIs. Anything it can't decide is listed as **STUCK**. **25420: PASS** (all 6 names and both LS lines = page 1).
@@ -24,10 +24,11 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 - **Where it writes:** the layout picked in the window's Page 1 list (every layout with a "PLAN SHOWING" title and name lines under it). It works down from page 1's title, on the title's centre line, using the gaps it measures on that page; each new line copies the old line's look (style, height, layer, colour; existing wells ByLayer).
 - **Template option** (A32): page 1 with lines deleted borrows them from `O:\IGI\Cad Support\Template\Well Site.dwt`; no page 1 at all: pick one of the template's page 1 layouts and it's copied in. The template is opened **read-only and never saved**.
 - **Check report:** the header lines as read (height on the sheet, kind), the lines written, and a warning for old header lines left on page 1.
+- **Test20:** KAKWA came out right (all names, numbers, both blocks) except the county line, which was borrowed from the template (MTEXT) and kept the template's left / right position; now centred.
 - **Test19 (KAKWA two-pad job, A33-A36):** wells already licensed keep their AER number (102 / 103 HZ 13-1-63-9, HZ 5-1-63-9); existing wellheads matched one to one within 15 m; existing wells named like new ones (TOURMALINE HZ KAKWA 15-31-62-8, not the AER's ECA ROUTE ...); the report lists wells licensed on the pad but not drawn (NETOOK 9-2-63-9). Before: the LS 6-31 block already matched page 1; the 13-1 / 5-1 numbers and the existing wells didn't. KAKWA needed its drill paths moved to `Drill Path - HZ` first.
 - **Fixed in Test18:** on the template's page 1 (single block, no "&") the lines after the "&" were written at "no value" (invisible). The space around "&" now = the DRILLED-to-LS space; Write stops rather than write at an unmeasured gap.
 
-**Test (Talha):** new Civil 3D session, NETLOAD `bin\Test19\IGI.JobSetup.dll`, `P1NAMES` on copies of 25420: (1) page 1 untouched, (2) page 1 lines deleted, (3) page 1 deleted (bring in the template's). Then 26104, 26045, 26012, 25475, the KAKWA two-pad job. Send the Report tab and the "lines written" list when something looks wrong.
+**Test (Talha):** new Civil 3D session, NETLOAD `bin\Test20\IGI.JobSetup.dll`, `P1NAMES` on copies of 25420: (1) page 1 untouched, (2) page 1 lines deleted, (3) page 1 deleted (bring in the template's). Then 26104, 26045, 26012, 25475, the KAKWA two-pad job. Send the Report tab and the "lines written" list when something looks wrong.
 
 **Second priority: fitting the header.** A two-block header (25420) runs into the ELEVATIONS / LEGEND boxes; the template's top box fits one block. To decide (Talha): what drafters do then (smaller text / closer lines, a taller top box, or fewer lines). Then `P1NAMES` measures the box and warns before writing.
 
