@@ -26,6 +26,7 @@ Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 - **Where it writes:** the layout picked in the window's Page 1 list (every layout with a "PLAN SHOWING" title and name lines under it). It works down from page 1's title, on the title's centre line, using the gaps it measures on that page; each new line copies the old line's look (style, height, layer, colour; existing wells ByLayer).
 - **Template option** (A32): page 1 with lines deleted borrows them from `O:\IGI\Cad Support\Template\Well Site.dwt`; no page 1 at all: pick one of the template's page 1 layouts and it's copied in. The template is opened **read-only and never saved**.
 - **Check report:** the header lines as read (height on the sheet, kind), the lines written, and a warning for old header lines left on page 1.
+- **A38 (2026-12-10):** directional wells always have DD in the name; `P1NAMES` already does this (no new build).
 - **Test22:** existing wellheads count only inside the pad footprint (`Prop-WS` closed polyline, A37); found wellheads elsewhere are ignored with a note. **PASS on the Cenovus BERLRW job** (4 names, LS, county = page 1).
 - **Test21:** a single straight LINE on `Drill Path - HZ/DD` is a whole path (drafting standard: one polyline OR one line per path).
 - **Test20:** KAKWA came out right (all names, numbers, both blocks) except the county line, which was borrowed from the template (MTEXT) and kept the template's left / right position; now centred.
