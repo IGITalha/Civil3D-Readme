@@ -16,6 +16,8 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 ### Pick up here
 
+Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
+
 **Now: Talha tests `P1NAMES` a bit more (`bin\Test22`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
 
 **`P1NAMES` so far** (Job Setup DLL, command `P1NAMES`; rules in DECISIONS A23-A32):
