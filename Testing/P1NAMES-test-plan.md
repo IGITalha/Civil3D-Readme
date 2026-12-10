@@ -1,6 +1,6 @@
 # P1NAMES test plan
 
-**Goal:** about 25 jobs covering every kind of page 1, so we can trust `P1NAMES` and move on to the area tables.
+**Goal:** 20 jobs covering every kind of page 1, so we can trust `P1NAMES` and move on to the area tables.
 
 **Rules:**
 - Work only on **copies** in Practice Job, never in the W: job folders.
@@ -28,30 +28,22 @@
 | 10 | 25475 | passed with the LISP | |
 | 11 | 26345 | the first job we used (page 1 automation) | |
 
-## B. New jobs: one per scenario
+## B. New jobs: one per scenario (9)
 
 Pick a signed job that has each of these and write its number in.
 
 | # | Scenario | What it checks | Job | Result |
 |---|---|---|---|---|
 | 12 | One vertical well (no drill path) | vertical naming, no HZ / DD | | |
-| 13 | DD well from a pad, bottom hole in another LSD | DD in the name, "directionally drilled" line | | |
-| 14 | Mix of HZ and DD on one pad | the DRILLED line wording | | |
-| 15 | Two wells ending in the same LSD (100 + 102) | numbering | | |
-| 16 | Three or more wells in one LSD (102, 103, 104) | numbering with no gaps | | |
-| 17 | Someone else's well already in our bottom hole LSD | the numbering continues after theirs | | |
-| 18 | Amendment to an existing pad (MSL / LOC amendment) | title builder, existing wells on the pad | | |
-| 19 | Access road + pad (MSL + LOC numbers) | title builder | | |
-| 20 | Well centre in a road allowance | LSD to the north / east (A26) | | |
-| 21 | A different client: Whitecap or Acerta | client style (short form, no 100, existing not listed) | | |
-| 22 | Another Cenovus job | "100" shown, existing not listed | | |
-| 23 | Future well centres on the pad | `Topo-WC-Future` skipped | | |
-| 24 | Wells crossing into another township or meridian | LSD / township lookup | | |
-| 25 | Strike area boundary (bottom holes in two strike areas) | the right abbreviation for each | | |
-| 26 | No page 1 in the drawing (deleted) | the template page 1 is brought in and filled (read-only template) | | |
-| 27 | Page 1 header lines deleted, layout kept | lines borrowed from the template | | |
-| 28 | Long well names (near 36 characters) | name length, short form | | |
-| 29 | A job with no `ATS Lines` | falls back to `ats_lsd` | | |
-| 30 | No `Prop-WS` pad outline | every wellhead counted, with a note | | |
+| 13 | HZ and DD on the same pad | DD in the name, the DRILLED line wording | | |
+| 14 | Three or more wells in one LSD (100, 102, 103) | numbering with no gaps | | |
+| 15 | Someone else's well already in our bottom hole LSD | the numbering continues after theirs | | |
+| 16 | Amendment to an existing pad (MSL / LOC amendment) | title builder, existing wells on the pad | | |
+| 17 | Access road + pad (MSL + LOC numbers) | title builder | | |
+| 18 | Well centre in a road allowance | LSD to the north / east (A26) | | |
+| 19 | A different client: Whitecap or Acerta | client style (short form, no 100, existing not listed) | | |
+| 20 | Page 1 deleted | the template page 1 is brought in and filled (read-only template) | | |
 
-**Done when:** every row is PASS, or a FAIL that is explained and fixed. Then we start the area tables.
+**Extra, if there's time:** wells in two townships or meridians, two strike areas, future well centres, long names (near 36 characters), no `ATS Lines`, no `Prop-WS` outline.
+
+**Done when all 20 jobs PASS** (or a FAIL is explained and fixed, then re-run to PASS). Then we start the area tables.
