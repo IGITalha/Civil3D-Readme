@@ -7,7 +7,7 @@
 - Use **signed jobs**, so the signed page 1 PDF is the expected answer.
 
 **Each test:**
-1. Open a new Civil 3D session and NETLOAD the latest build (now `bin\Test27\IGI.JobSetup.dll`).
+1. Open a new Civil 3D session and NETLOAD the latest build (now `bin\Test28\IGI.JobSetup.dll`).
 2. Run `WNHLAYERS`. Move the drill paths, bottom holes, future well centres and existing wellheads onto their layers.
 3. Run `P1NAMES`. Compare it with the signed page 1.
 4. Mark the result: **PASS**, or **FAIL** with the Report tab and a screenshot of the signed page 1.
