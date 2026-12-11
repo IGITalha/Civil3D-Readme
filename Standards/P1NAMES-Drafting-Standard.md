@@ -38,6 +38,7 @@ The old **Drill Path** layer must be **empty**: move every path to `- HZ` or `- 
   - **old 2D / 3D polylines**: convert them with `CONVERTPOLY` or `PEDIT`.
   - **pieces meeting away from the well centre**: `P1NAMES` stops and asks you to join them.
   - **a well centre symbol at both ends**: it can't tell which end is the pad, so it stops.
+  - **two symbols stacked on the same spot** (e.g. a well centre block hidden under the bottom hole symbol). On screen they look like one, but P1NAMES sees both. **One symbol per spot.** To check a spot: set `SELECTIONCYCLING` to `2` and click it; a list pops up if there's more than one object there. *Why:* KAKWA 1-9 / 8-9 (2026-12-11) were stuck for exactly this.
   - **a bottom hole symbol 0.5 to 5 m off the path's end**: it stops and asks which one is right.
 
 ## Existing wells
@@ -55,10 +56,10 @@ The old **Drill Path** layer must be **empty**: move every path to `- HZ` or `- 
 - **100 / 102 / 103:** counts every well in the LSD, anyone's, with no gaps. Licensed wells keep their AER number.
 - **County:** from the County property, or the job's PLSR.
 
-## After running P1NAMES: read the report
+## After running P1NAMES: the window
 
-- **STUCK:** something in the drawing breaks a rule above. Fix the drawing and run it again.
-- **CHECK:** it decided something it isn't sure of, for example a point close to an LSD line inside a quarter, where there is no calc'd line. Compare it with the client's information.
-- **Notes:** information only, e.g. "wellhead outside the pad: ignored".
-
-Then set the order of the names in the window and press **Write**. One `U` undoes the whole write.
+- **Red box at the top: things to fix in the drawing.** Each one says what's wrong and where. **Zoom to it** closes the window and zooms to the spot; fix it and run `P1NAMES` again (your title, county and DRILLED lines are kept). **Re-check drawing** reads the drawing again without closing. You can also write page 1 without fixing them: the wells with a problem are left off. It's your call.
+- **Wells:** drag `≡` (or use ▲ ▼) to set the page 1 order; 102 / 103 follow it. You can type over a name; it's marked "typed in".
+- **CHECK** notes (under a well): it decided something it isn't sure of, for example a point close to an LSD line inside a quarter. Compare it with the client's information.
+- **Good to know:** information only, e.g. "wellhead outside the pad: ignored".
+- **Write on to Page 1:** writes the header, then it follows your cursor on page 1: **click where it goes** (Enter or Esc leaves it where the old header was). `U` undoes it.

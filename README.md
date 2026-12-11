@@ -4,7 +4,7 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 **Start here.** This file says where everything is and where we left off. Keep it up to date at the end of every working day.
 
-## Where we left off (2026-12-09)
+## Where we left off (2026-12-11)
 
 | Piece | Status | Next |
 |---|---|---|
@@ -16,13 +16,13 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 ### Pick up here
 
-**Drafting standard for P1NAMES (layers, what goes where, why):** [Standards/P1NAMES-Drafting-Standard.md](Standards/P1NAMES-Drafting-Standard.md). Work log 2026-12-10: [Worklog/2026-12-10.md](Worklog/2026-12-10.md).
+**Drafting standard for P1NAMES (layers, what goes where, why):** [Standards/P1NAMES-Drafting-Standard.md](Standards/P1NAMES-Drafting-Standard.md). Work logs: [2026-12-10](Worklog/2026-12-10.md), [2026-12-11](Worklog/2026-12-11.md).
 
 **Test plan (20 jobs must PASS before the area tables):** [Testing/P1NAMES-test-plan.md](Testing/P1NAMES-test-plan.md).
 
 Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 
-**Now: Talha tests `P1NAMES` a bit more (`bin\Test29`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
+**Now: Talha tests `P1NAMES` with the new window (`bin\Test30`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
 
 **`P1NAMES` so far** (Job Setup DLL, command `P1NAMES`; rules in DECISIONS A23-A32):
 - **Finds every well with no picking** (stage 1): drill paths (one polyline each on `Drill Path - HZ/DD`), well centres (`Topo-WC-Symbols` on the path end), vertical wells (WC + `Topo-BH-Symbols`), skips `Topo-WC-Future`, existing wellheads on `Topo-WH-Existing`. LSD from `ats_lsd` (road allowance: the LSD to the north / east, A26), strike area from `strike_region` (most recent, abbreviation: A28, A29), existing wells' names from the AER tables (A25), 100 / 102 from the AER UWIs. Anything it can't decide is listed as **STUCK**. **25420: PASS** (all 6 names and both LS lines = page 1).
@@ -30,6 +30,7 @@ Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 - **Where it writes:** the layout picked in the window's Page 1 list (every layout with a "PLAN SHOWING" title and name lines under it). It works down from page 1's title, on the title's centre line, using the gaps it measures on that page; each new line copies the old line's look (style, height, layer, colour; existing wells ByLayer).
 - **Template option** (A32): page 1 with lines deleted borrows them from `O:\IGI\Cad Support\Template\Well Site.dwt`; no page 1 at all: pick one of the template's page 1 layouts and it's copied in. The template is opened **read-only and never saved**.
 - **Check report:** the header lines as read (height on the sheet, kind), the lines written, and a warning for old header lines left on page 1.
+- **Test30 (2026-12-11, A43):** **new window**: a red box at the top lists what to fix in the drawing (plain words, **Zoom to it**, **Re-check drawing**), but page 1 can still be written without fixing them (the drafter's call); well cards (type tag, surface → bottom hole, drag `≡` or ▲ ▼ to order, names can be typed over, marked "typed in"); title quick buttons + MSL / LOC; one DRILLED box per surface location with its well types; county with where it came from; preview; Good to know. The "= page 1 / not found by P1NAMES" comparisons are gone. **Write on to Page 1**, then the header follows the cursor on page 1: click to place it. Stacked duplicate symbols are reported as "Hidden duplicate at X … delete the one on `Topo-WC-Symbols`". Mockup: https://claude.ai/artifact/GdG6WEBgF9tRSbeoVj3mV7 (private). **Open question:** the DRILLED wording when HZ and DD wells share a surface location.
 - **Test29:** an ATS line is used only if it separates two LSDs (the calc'd lines stop at quarter lines; LS 3 / LS 4 is inside a quarter, so the PECO 1-23 gets a CHECK note). **Later (research):** work out the LSD lines from the calc'd section / quarter lines. Open issue and questions: [Investigation/LSD-near-a-line.md](Investigation/LSD-near-a-line.md).
 - **Test28:** the ATS Lines check now starts 10 m from an LSD line (was 3 m): 26163-style PECO job, 1-23 well centre just over 3 m into LS 3 by `ats_lsd`, LS 4 on the signed plan. 26163 (BRAZR / PEMBINA overlap, not signed yet): PASS by A28.
 - **Test27 (2026-12-10, A42):** a point within 3 m of an LSD line in `ats_lsd` is decided by the calc'd `ATS Lines` in the drawing (the KAKWA 15-12 bottom hole: 1.55 m into LS 15 by the ATS Lines, 0.22 m inside LS 14 in `ats_lsd` / `Fabric-Quarter`). No ATS line near: a CHECK note. **PASS: 15-12 came out right.**
@@ -45,7 +46,7 @@ Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 - **Test19 (KAKWA two-pad job, A33-A36):** wells already licensed keep their AER number (102 / 103 HZ 13-1-63-9, HZ 5-1-63-9); existing wellheads matched one to one within 15 m; existing wells named like new ones (TOURMALINE HZ KAKWA 15-31-62-8, not the AER's ECA ROUTE ...); the report lists wells licensed on the pad but not drawn (NETOOK 9-2-63-9). Before: the LS 6-31 block already matched page 1; the 13-1 / 5-1 numbers and the existing wells didn't. KAKWA needed its drill paths moved to `Drill Path - HZ` first.
 - **Fixed in Test18:** on the template's page 1 (single block, no "&") the lines after the "&" were written at "no value" (invisible). The space around "&" now = the DRILLED-to-LS space; Write stops rather than write at an unmeasured gap.
 
-**Test (Talha):** new Civil 3D session, NETLOAD `bin\Test29\IGI.JobSetup.dll`, `P1NAMES` on copies of 25420: (1) page 1 untouched, (2) page 1 lines deleted, (3) page 1 deleted (bring in the template's). Then 26104, 26045, 26012, 25475, the KAKWA two-pad job. Send the Report tab and the "lines written" list when something looks wrong.
+**Test (Talha):** new Civil 3D session, NETLOAD `bin\Test30\IGI.JobSetup.dll`, `P1NAMES` on copies of 25420: (1) page 1 untouched, (2) page 1 lines deleted, (3) page 1 deleted (bring in the template's). Then 26104, 26045, 26012, 25475, the KAKWA two-pad job. Send the Report tab and the "lines written" list when something looks wrong.
 
 **Second priority: fitting the header.** A two-block header (25420) runs into the ELEVATIONS / LEGEND boxes; the template's top box fits one block. To decide (Talha): what drafters do then (smaller text / closer lines, a taller top box, or fewer lines). Then `P1NAMES` measures the box and warns before writing.
 
