@@ -16,6 +16,8 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 ### Pick up here
 
+**Drafting standard for P1NAMES (layers, what goes where, why):** [Standards/P1NAMES-Drafting-Standard.md](Standards/P1NAMES-Drafting-Standard.md). Work log 2026-12-10: [Worklog/2026-12-10.md](Worklog/2026-12-10.md).
+
 **Test plan (20 jobs must PASS before the area tables):** [Testing/P1NAMES-test-plan.md](Testing/P1NAMES-test-plan.md).
 
 Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
