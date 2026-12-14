@@ -4,14 +4,14 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 **Start here.** This file says where everything is and where we left off. Keep it up to date at the end of every working day.
 
-## Where we left off (2026-12-11)
+## Where we left off (2026-12-14)
 
 | Piece | Status | Next |
 |---|---|---|
 | **WNH** (Well Name Header, LISP) | Live on `O:` (picking version + Esc layer fix, 2026-12-04) | Drafter feedback; open questions in [DECISIONS.md](DECISIONS.md) §A |
 | **WNH Auto** (`WNHAUTO`, LISP, 2026-12-08) | **Replaced by `P1NAMES` in the Job Setup DLL (2026-12-09).** [LISP/WNH Auto.lsp](LISP/WNH%20Auto.lsp) finds every well with no picking and lists where it's **STUCK**, next to what page 1 says. Trial layers (DECISIONS A23, A24): `Drill Path - HZ/DD` (layer = type), `Topo-BH-Symbols` (optional; path end = bottom hole), `Topo-WC-Future`, `Topo-WH-Existing` (existing wellheads, named from the AER data: A25, 2026-12-09). Helpers: `WNHLAYERS`, `WCFUTURE`. Surface LS in the report. LS from the official `ats_lsd` polygons (brought in by `JOBINFO`), else section labels. **Pass:** 26104, 26045, 26012, 25475. Load Well Name Header.lsp first. | Kept for reference. Results per job in [Investigation/README.md](Investigation/README.md#from-testing-wnhauto-recommendations-not-decided) |
 | **Area Tables** (LISP) | Discovery done, ARTS review on a copy | See [LISP/Area Tables - Discovery.md](LISP/Area%20Tables%20-%20Discovery.md) |
-| **Job Setup** (C# DLL, `JOBINFO`), own repo [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | **Works in Civil 3D, not deployed.** Fills the drawing properties from the registry CSV on `O:` (C11). County and townships from the latest PLSR, drawn with TWP (C13–C17). **Background data done (2026-12-08, `bin\Test9`):** the window lists every data set in `postgis20` (backups hidden); each comes in on its import profile's layer with its object data; DIDS then runs `DIDSLAYERS`. Tested: wells (bottom hole, surface hole, well bore, 13 each) and DIDS (44). | See **Pick up here** below |
+| **Job Setup** (C# DLL, `JOBINFO`), own repo [Civil3D-JobSetup](https://github.com/Integrated-Geomatics-Inc/Civil3D-JobSetup) | **Deployed 2026-12-14 (2026 + 2027, with `P1NAMES` and `WNHLAYERS`).** Fills the drawing properties from the registry CSV on `O:` (C11). County and townships from the latest PLSR, drawn with TWP (C13–C17). **Background data done (2026-12-08, `bin\Test9`):** the window lists every data set in `postgis20` (backups hidden); each comes in on its import profile's layer with its object data; DIDS then runs `DIDSLAYERS`. Tested: wells (bottom hole, surface hole, well bore, 13 each) and DIDS (44). | See **Pick up here** below |
 | **Full automation** (investigation) | Drafters' background data steps written down (query, SDF, profile, `DIDSLAYERS`); company layer list saved in [Standards/](Standards/README.md) | Watch one DIDS import: the "create object data" step |
 
 ### Pick up here
@@ -22,7 +22,9 @@ Tools and notes for automating page 1 of IGI wellsite plans in Civil 3D 2026: th
 
 Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 
-**Now: Talha tests `P1NAMES` with the new window (`bin\Test31`). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
+**2026-12-14: `P1NAMES` is deployed to every drafter (Civil 3D 2026 and 2027), loaded from `O:` by `acaddoc.lsp`.** How and how to update: the Job Setup README, "Deployed". Drafters get the [2-page PDF guide](Standards/P1NAMES-Quick-Guide.pdf). Work log: [2026-12-14](Worklog/2026-12-14.md).
+
+**Now: drafter feedback on `P1NAMES` (send the job number when it gets one wrong). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
 
 **`P1NAMES` so far** (Job Setup DLL, command `P1NAMES`; rules in DECISIONS A23-A32):
 - **Finds every well with no picking** (stage 1): drill paths (one polyline each on `Drill Path - HZ/DD`), well centres (`Topo-WC-Symbols` on the path end), vertical wells (WC + `Topo-BH-Symbols`), skips `Topo-WC-Future`, existing wellheads on `Topo-WH-Existing`. LSD from `ats_lsd` (road allowance: the LSD to the north / east, A26), strike area from `strike_region` (most recent, abbreviation: A28, A29), existing wells' names from the AER tables (A25), 100 / 102 from the AER UWIs. Anything it can't decide is listed as **STUCK**. **25420: PASS** (all 6 names and both LS lines = page 1).
