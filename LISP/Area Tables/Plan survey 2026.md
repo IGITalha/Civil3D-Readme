@@ -12,14 +12,14 @@ Read only: page 1 of the final plan PDF in `W:\2026\<job>\PDF` (no prelims, chec
 | F2 | **Area Required total = Disposition's pad + road rows** | all but one: 26265 (Disposition road 1.607, Area Required roads 1.622: a mistake on the plan) |
 | F3 | **Upland / Wetland total = Area Required total** (pad + road only, no workspaces) | 36 of 37. **26104** is the exception: Upland / Wetland = Disposition total (workspaces included) |
 | F4 | **Incidental total = Disposition total − Area Required total** (the workspace rows) | every job with an Incidental table (26020, 26021, 26045, 26050, 26051, 26053, 26077, 26091, 26096, 26097, 26099, 26100, 26104, 26137, 26138 …) |
-| F5 | Workspaces **without** an Incidental table | 26095, 26103, 26133 (TWS + Campsite), 26140, 26266 |
+| F5 | ~~Workspaces without an Incidental table~~ **Wrong (Talha, 2026-12-14):** every plan with workspaces has one; on these plans it sits off to the side and the text reader missed it. **Incidental lists each workspace on its own** (26095: TWS 0.090 + TWS 0.090); Disposition / Timber **add them up by type** (TWS 0.180). | 26095, 26103, 26133, 26140, 26266 |
 | F6 | **Existing Cut is not always ≥ Within Existing**: an existing disposition isn't always cleared. Existing Cut > Within in 27 rows, equal in 40, **smaller in 7** | smaller: 26015, 26099, 26138, 26298, 26328 |
 | F7 | **Total acres:** where "sum of the rows" and "total ha converted" differ, Area Required used the **sum** in 8 of 9 plans; Disposition / Timber totals were often **converted**. Today it's mixed. | sum: 26012, 26013, 26070, 26097, 26105, 26137, 26140, 26298 · converted: 26158 (AR), 26096, 26099, 26103 (Disp / Timber) |
 | F8 | **Row acres from the unrounded ha** (what ARTS does) make a row's acres 0.01 off its own hectares | 26072, 26140, 26248, 26265, 26298 |
 | F9 | **Rounding each part separately** makes columns 0.001 off: 26097 Outside rows 0.996, total 0.995; Within rows 2.819, total 2.820 | 26097 |
-| F10 | **Extension:** Area Required always splits Pad Site (Existing) / (Extension). Disposition has **one** Pad Site row (26097, Talha's example) or **two** rows (26096). **Extension A** (more than one extension?) | 26096, 26097, 26167 |
+| F10 | **Extension** = new ground added to an existing pad. (Existing) = the pad inside the old lease (an existing disposition) = Within; (Extension) = the new part = Outside. Extension A, B … = extended more than once. Disposition shows it as one Pad Site row (26097) or two (26096). | 26096, 26097, 26167 |
 | F11 | Area Required has a row per **road width** (incl. "Variable Width Access Road"); Disposition / Timber have **one** Access Road row | 26105, 26133, 26265 |
-| F12 | Workspace rows seen: Log Deck (almost always 0.180), Borrow Pit, TWS, Work Camp, Campsite, Push Out, "Abd" (26100, to check) | |
+| F12 | Workspace rows seen: Log Deck (usually 0.180; 0.120 on 26095), Borrow Pit, TWS, Work Camp, Campsite, Push Out. ARTS has no layer for Work Camp / Campsite / Push Out | |
 | F13 | Site name: "Pad Site" or "Well Site" | Well Site: the `… WS` plans (26015, 26019, 26104 …) |
 
 ## Formulas (proposal)
@@ -39,7 +39,7 @@ Each is rounded once to 0.001 ha. **Acres of any number = round2(ha × 2.4710538
 | Timber Salvage | every row | Existing Cut = C, New Cut = A − C |
 | Area Required | pad + one row per road width | Pad: if 0 < W < A → (Existing) = W, (Extension) = A − W; else Pad Site = A. Road: A per width + length |
 | Upland / Wetland | Area Required total | Wetland = Σ Wt, Upland = AR total − Wetland |
-| Incidental | workspace rows | A |
+| Incidental | **each workspace on its own** (not added up by type) | A |
 
 Checks that must always hold: F1, F2, F3, F4.
 
@@ -57,8 +57,8 @@ Checks that must always hold: F1, F2, F3, F4.
 
 ## Questions for Talha
 
-1. **Upland / Wetland:** pad + road only (36 plans) or with workspaces (26104)?
-2. **When is there no Incidental table** though there are workspaces (F5)?
-3. **Extension in Disposition:** one Pad Site row (26097) or two rows (26096)? And what is "Extension A" (26167): can there be several?
-4. **Names of the new workspace layers** (Work Camp, Campsite, Push Out). What is "Abd" on 26100?
+1. **Upland / Wetland:** pad + road only (36 plans). 26104 also counts its Borrow Pit and Log Deck (2.496 + 0.792 + 0.180 = 3.468): a mistake?
+2. ~~No Incidental table~~: answered, there always is one (F5).
+3. ~~Extension~~: answered (F10).
+4. **Layers for Work Camp, Campsite, Push Out:** ARTS has none. Which layer do drafters use today?
 5. **26265:** Disposition road 1.607 vs Area Required roads 1.622: a mistake on the signed plan?
