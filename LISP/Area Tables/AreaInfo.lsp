@@ -117,7 +117,7 @@
 
 ;;; ---------- the command ----------
 (defun c:AREAINFO (/ *error* arLine csf ha ss i o lay pts row inv notes pieces texts lines u-disp u-cut u-wet r
-                     w c wt len inside anyT byLay t1 lp key arRows wsRows dtRows tH tA tL x y n arTotal wet up rType)
+                     w c wt len inside anyT byLay t1 u-bush cutFromBush a lp key arRows wsRows dtRows tH tA tL x y n arTotal wet up rType)
   (defun *error* (m) (ai:cleanup) (if (not (wcmatch (strcase m) "*CANCEL*,*QUIT*")) (princ (strcat "\nAREAINFO: " m))) (princ))
   (setq ai:temp nil ai:buf nil
         ai:ms (vla-get-ModelSpace (vla-get-ActiveDocument (vlax-get-acad-object)))
@@ -148,6 +148,8 @@
           (setq inv (ai:addto inv lay (list 1 (ha (vla-get-Area o)) 0)))
           (cond
             ;; overlap layers: one region per layer (shapes overlapping each other counted once)
+            ((= (strcase lay) "TOPO-BUSH")                          ; bush line: ground inside it is treed (test 2026-12-14)
+             (if (setq r (ai:region o)) (if u-bush (vla-Boolean u-bush acUnion r) (setq u-bush r))))
             ((or (member (strcase lay) (mapcar 'strcase (list ai:DispLayer ai:CutLayer))) (member (strcase lay) ai:WetLayers))
              (if (setq r (ai:region o))
                (cond ((= (strcase lay) (strcase ai:DispLayer)) (if u-disp (vla-Boolean u-disp acUnion r) (setq u-disp r)))
@@ -169,7 +171,10 @@
   (foreach p pieces
     (setq o (car p) lay (cadr p) row (caddr p) pts (ai:pts o) r (ai:region o) w 0.0 c 0.0 wt 0.0 len 0.0 key "")
     (if r
-      (setq w (ha (ai:overlap r u-disp)) c (ha (ai:overlap r u-cut)) wt (ha (ai:overlap r u-wet)))
+      (setq w (ha (ai:overlap r u-disp)) wt (ha (ai:overlap r u-wet))
+            c (cond (u-cut (ha (ai:overlap r u-cut)))
+                    (u-bush (setq cutFromBush T) (- (ha (vla-get-Area o)) (ha (ai:overlap r u-bush))))   ; cleared = outside the bush
+                    (T 0.0)))
       (setq notes (cons (strcat row " at " (ai:centre pts) " can't be measured for overlaps (crosses itself?).") notes)))
     (if (member (strcase lay) '("PROP-AR" "PROP-RW"))
       (progn
@@ -239,14 +244,15 @@
   (ai:out "")
   (ai:out "2. AREA REQUIRED                                Hectares    Acres  Length")
   (setq tH 0.0 tA 0.0 tL 0.0)
-  (defun arLine (nm h l) (setq tH (+ tH h) tA (+ tA (ai:ac h))) (ai:out (strcat "   " (ai:padr nm 42) (ai:h h) (ai:a (ai:ac h)) (ai:padl l 8))))
+  (defun arLine (nm h a l) (setq tH (+ tH h) tA (+ tA a)) (ai:out (strcat "   " (ai:padr nm 42) (ai:h h) (ai:a a) (ai:padl l 8))))
   (foreach x arRows
     (if (and (= (car x) "Pad Site") (> (nth 2 x) 0.0) (< (nth 2 x) (nth 1 x)))
-      (progn (arLine "Pad Site (Existing)" (nth 2 x) "-") (arLine "Pad Site (Extension)" (ai:r3 (- (nth 1 x) (nth 2 x))) "-"))
+      (progn (arLine "Pad Site (Existing)" (nth 2 x) (ai:ac (nth 2 x)) "-")                       ; B17: the rest is subtracted, ha and acres
+             (arLine "Pad Site (Extension)" (ai:r3 (- (nth 1 x) (nth 2 x))) (ai:r2 (- (ai:ac (nth 1 x)) (ai:ac (nth 2 x)))) "-"))
       (progn
         (setq len (if (wcmatch (car x) "*Access Road,*Right-of-Way") (fix (+ (nth 5 x) 0.999999)) nil))
         (if len (setq tL (+ tL len)))
-        (arLine (car x) (nth 1 x) (if len (itoa len) "-"))
+        (arLine (car x) (nth 1 x) (ai:ac (nth 1 x)) (if len (itoa len) "-"))
       )
     )
   )
@@ -262,9 +268,9 @@
     (ai:out (strcat "   " (ai:padr "" 26) " Hectares    Acres   Hectares    Acres"))
     (setq x 0.0 y 0.0 tA 0.0 tL 0.0)
     (foreach rw dtRows
-      (setq w (nth (nth 3 tb) rw) n (ai:r3 (- (nth 1 rw) w))
-            x (+ x n) tA (+ tA (ai:ac n)) y (+ y w) tL (+ tL (ai:ac w)))
-      (ai:out (strcat "   " (ai:padr (car rw) 26) (ai:h n) (ai:a (ai:ac n)) "  " (ai:h w) (ai:a (ai:ac w)))))
+      (setq w (nth (nth 3 tb) rw) n (ai:r3 (- (nth 1 rw) w)) a (ai:r2 (- (ai:ac (nth 1 rw)) (ai:ac w)))   ; B17
+            x (+ x n) tA (+ tA a) y (+ y w) tL (+ tL (ai:ac w)))
+      (ai:out (strcat "   " (ai:padr (car rw) 26) (ai:h n) (ai:a a) "  " (ai:h w) (ai:a (ai:ac w)))))
     (ai:out (strcat "   " (ai:padr "Total" 26) (ai:h x) (ai:a (ai:r2 tA)) "  " (ai:h y) (ai:a (ai:r2 tL))))
   )
 
@@ -274,9 +280,9 @@
   (setq wet (ai:r3 wet) up (ai:r3 (- arTotal wet)))
   (ai:out "")
   (ai:out "5. AREA WITHIN UPLAND / WETLAND                 Hectares    Acres")
-  (ai:out (strcat "   " (ai:padr "Upland" 42) (ai:h up) (ai:a (ai:ac up))))
+  (ai:out (strcat "   " (ai:padr "Upland" 42) (ai:h up) (ai:a (ai:r2 (- (ai:r2 tA) (ai:ac wet))))))   ; B17: total acres - wetland acres
   (ai:out (strcat "   " (ai:padr "Wetland" 42) (ai:h wet) (ai:a (ai:ac wet))))
-  (ai:out (strcat "   " (ai:padr "Total" 42) (ai:h arTotal) (ai:a (ai:r2 (+ (ai:ac up) (ai:ac wet))))))
+  (ai:out (strcat "   " (ai:padr "Total" 42) (ai:h arTotal) (ai:a (ai:r2 tA))))
   (if wsRows
     (progn
       (setq x arTotal y wet)
@@ -290,6 +296,9 @@
   (foreach rw wsRows (ai:out (strcat "   IA" (ai:padr (itoa (setq n (1+ n))) 3) (ai:padr (car rw) 39) (ai:h (nth 1 rw)))))
   (if (= n 0) (ai:out "   (no workspaces)"))
 
+  (if cutFromBush (setq notes (cons "Existing Cut worked out from Topo-Bush (cleared = outside the closed bush line), because nothing is drawn on Areas Linework-Existing Cut." notes)))
+  (if (and (assoc "Topo-Bush" inv) (> (nth 3 (assoc "Topo-Bush" inv)) 0))
+    (setq notes (cons (strcat "Topo-Bush has " (itoa (nth 3 (assoc "Topo-Bush" inv))) " open polyline(s): only closed bush lines are used.") notes)))
   (ai:out "")
   (if notes
     (progn (ai:out "NOTES:") (foreach m (reverse notes) (ai:out (strcat "   - " m))))
