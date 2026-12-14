@@ -302,5 +302,38 @@
   (princ)
 )
 
-(princ "\nAreaInfo.lsp loaded: type AREAINFO.")
+;;; ---------- AREALAYERS: create the area layers the drawing is missing (never changes existing ones) ----------
+;;; (name  look-like-layer  colour-if-that-layer-is-missing)  DECISIONS B13 / B14
+(setq ai:AreaLayers
+  '(("Areas Linework-Text and Centreline" nil 3)
+    ("Areas Linework-Existing Disposition" nil 4)
+    ("Areas Linework-Existing Cut" "Areas Linework-Existing Disposition" 4)
+    ("Areas Linework-Road Allowance" "Areas Linework" 2)
+    ("Areas Linework-Wetland" nil 2)
+    ("Workspace Work Camp" "Workspace" 26)
+    ("Workspace Campsite" "Workspace" 26)
+    ("Workspace Push Out" "Workspace" 26)
+    ("Workspace Stockpile" "Workspace" 26)))
+
+(defun c:AREALAYERS (/ lays made like new)
+  (setq lays (vla-get-Layers (vla-get-ActiveDocument (vlax-get-acad-object))) made nil)
+  (foreach x ai:AreaLayers
+    (if (not (tblsearch "LAYER" (car x)))
+      (progn
+        (setq new (vla-Add lays (car x)))
+        (if (and (cadr x) (tblsearch "LAYER" (cadr x)))
+          (progn
+            (setq like (vla-Item lays (cadr x)))
+            (vla-put-TrueColor new (vla-get-TrueColor like))
+            (vla-put-Linetype new (vla-get-Linetype like))
+            (vla-put-Lineweight new (vla-get-Lineweight like)))
+          (vla-put-Color new (caddr x)))
+        (setq made (cons (car x) made)))))
+  (if made
+    (princ (strcat "\nAREALAYERS: created " (apply 'strcat (mapcar '(lambda (n) (strcat n "; ")) (reverse made)))))
+    (princ "\nAREALAYERS: all the area layers already exist."))
+  (princ)
+)
+
+(princ "\nAreaInfo.lsp loaded: AREAINFO (read only), AREALAYERS (adds missing area layers).")
 (princ)
