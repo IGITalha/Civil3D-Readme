@@ -62,3 +62,9 @@ Checks that must always hold: F1, F2, F3, F4.
 3. ~~Extension~~: answered (F10).
 4. **Layers for Work Camp, Campsite, Push Out:** ARTS has none. Which layer do drafters use today?
 5. **26265:** Disposition road 1.607 vs Area Required roads 1.622: a mistake on the signed plan?
+
+## Decided (2026-12-14, DECISIONS B13-B16)
+
+- Template layers read from a copy of `Well Site.dwt` (not changed). Missing: `Areas Linework-Existing Cut`, `Areas Linework-Road Allowance`, and any layer for Work Camp / Campsite / Push Out / Stockpile.
+- New layers: `Workspace Work Camp`, `Workspace Campsite`, `Workspace Push Out`, `Workspace Stockpile` (B13); `Areas Linework-Existing Cut`, `Areas Linework-Road Allowance` (B14). A command creates missing area layers; the template stays as it is.
+- Upland / Wetland: pad + roads by default, tick to include workspaces (B15). Questions 1 and 4 above: decided.
