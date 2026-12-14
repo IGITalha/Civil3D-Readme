@@ -56,7 +56,7 @@ Who: **User** = drafter (project owner) · **Manager** = confirmed with the user
 
 ### Open questions (WNH)
 1. **Order of existing wells on a new page 1.** It's currently wellhead south to north, which matches 23022. Is there a rule, such as licence date?
-2. **Deployment to `O:`** and the `acaddoc.lsp` load line. When, and who approves? (See the Overview and Deployment doc §6.3.)
+2. ~~**Deployment to `O:`** and the `acaddoc.lsp` load line.~~ Job Setup DLL (P1NAMES) deployed 2026-12-14 on Talha's go-ahead (C18).
 3. **Merge to `main`**, or open a pull request?
 4. Should header fitting (`WNH_FIT`) be turned on later, and at what minimum size?
 5. **Well type (HZ / DD / vertical)**, parked 2026-11-27. Today one `HZ or DD` property applies to every line, so a mixed pad gets the wrong type on some lines. Vertical wells have no drill path, so WNH falls back to the BH properties, which only hold one well. Proposed fix: keep the property as the answer, add Notes warnings from the drill-path offset (≈0 m means vertical), allow a per-well type change in the window, then test on a real DD job and a real vertical job.
@@ -102,6 +102,7 @@ See `LISP/Area Tables - Discovery.md` §7 (Q1–Q8): checker vs rebuild, total-a
 | C15 | 2026-12-07 | **`JOBINFO` leaves the well location properties alone** (`Sur …`, `BH …`, `Mer`) | They are the well's location, not the job's land | User |
 | C16 | 2026-12-07 | **Townships are drawn by the existing TWP**, driven by `JOBINFO` (fills its window, clicks Draw!). IntegratedGeomatics.dll is not changed. One row per township with its own Unsurveyed tick; the drafter can add or remove rows. Mixed survey status inside one township: the drafter decides. | Same drawing as drafters make today; TWP draws a whole township one way | User / Claude |
 | C17 | 2026-12-07 | **Mixed township: the majority of its PLSR lands decides.** More unsurveyed lands → UNSURVEYED; more surveyed → surveyed. "Partly surveyed" and blank don't count. A tie, or no clear status → the drafter decides. Replaces "mixed → drafter decides" in C16. | How drafters do it today (Julienne, via Talha) | Julienne / User |
+| C18 | 2026-12-14 | **Job Setup DLL deployed for Civil 3D 2026 and 2027.** One build per version (each against its own AutoCAD DLLs), files straight in `O:\IGI\Cad Support\AutoCAD 20xx\` (the trusted folder), one guarded `NETLOAD` line added at the end of each `acaddoc.lsp`; nothing else changed. | Most drafters use 2027, Talha 2026; "tested enough"; a subfolder isn't a trusted location; last line so it can't stop other loads | User |
 
 ### Open questions (Job Setup)
 1. ~~Operator names for clients not in the list yet.~~ Not needed (C12).
