@@ -24,7 +24,7 @@ Full log of 2026-12-09: [Worklog/2026-12-09.md](Worklog/2026-12-09.md).
 
 **2026-12-14: `P1NAMES` is deployed to every drafter (Civil 3D 2026 and 2027), loaded from `O:` by `acaddoc.lsp`.** How and how to update: the Job Setup README, "Deployed". Drafters get the [2-page PDF guide](Standards/P1NAMES-Quick-Guide.pdf). Work log: [2026-12-14](Worklog/2026-12-14.md).
 
-**Now: drafter feedback on `P1NAMES` (send the job number when it gets one wrong). Then: the area tables (same DLL). Fitting the header in its box is the second priority.**
+**Now: area tables in the Job Setup DLL (2026-12-14, DECISIONS B8-B12):** one base list of rows, measured and rounded once, every table built from it; acres per row from the rounded ha, totals = sums; Disposition is the main table; exact overlaps. Step 1 = calculate and show (compare with 26345, 26133, 23022, 23033), step 2 = write. Rick (drafter) tests `P1NAMES`. **Was:** the area tables (same DLL). Fitting the header in its box is the second priority.**
 
 **`P1NAMES` so far** (Job Setup DLL, command `P1NAMES`; rules in DECISIONS A23-A32):
 - **Finds every well with no picking** (stage 1): drill paths (one polyline each on `Drill Path - HZ/DD`), well centres (`Topo-WC-Symbols` on the path end), vertical wells (WC + `Topo-BH-Symbols`), skips `Topo-WC-Future`, existing wellheads on `Topo-WH-Existing`. LSD from `ats_lsd` (road allowance: the LSD to the north / east, A26), strike area from `strike_region` (most recent, abbreviation: A28, A29), existing wells' names from the AER tables (A25), 100 / 102 from the AER UWIs. Anything it can't decide is listed as **STUCK**. **25420: PASS** (all 6 names and both LS lines = page 1).
