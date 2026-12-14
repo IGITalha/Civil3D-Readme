@@ -144,7 +144,7 @@
                (setq notes (cons (strcat "Shape on \"" lay "\" at " (ai:centre (ai:pts o)) " can't be measured (crosses itself?).") notes)))
             )
             ;; area rows
-            ((setq row (or (ai:propRow lay) (ai:wsRow lay)))
+            ((setq row (cond ((ai:propRow lay)) ((ai:wsRow lay))))
              (setq pieces (cons (list o lay row (if (ai:propRow lay) T nil)) pieces)))
           )
         )
