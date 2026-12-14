@@ -17,6 +17,7 @@
       ai:DispLayer "Areas Linework-Existing Disposition"
       ai:CutLayer "Areas Linework-Existing Cut"
       ai:WetLayer "Areas Linework-Wetland"
+      ai:WetLayers '("AREAS LINEWORK-WETLAND" "TOPO-WETLAND")   ; 2026-12-14 test: 26100 has its wetland on Topo-Wetland only
       ai:PropRows '(("PROP-WS" . "Pad Site") ("PROP-AR" . "Access Road") ("PROP-RW" . "Right-of-Way") ("PROP-RISER" . "Riser Site"))
 )
 
@@ -116,7 +117,7 @@
 
 ;;; ---------- the command ----------
 (defun c:AREAINFO (/ *error* arLine csf ha ss i o lay pts row inv notes pieces texts lines u-disp u-cut u-wet r
-                     w c wt len inside lp key arRows wsRows dtRows tH tA tL x y n arTotal wet up rType)
+                     w c wt len inside anyT byLay t1 lp key arRows wsRows dtRows tH tA tL x y n arTotal wet up rType)
   (defun *error* (m) (ai:cleanup) (if (not (wcmatch (strcase m) "*CANCEL*,*QUIT*")) (princ (strcat "\nAREAINFO: " m))) (princ))
   (setq ai:temp nil ai:buf nil
         ai:ms (vla-get-ModelSpace (vla-get-ActiveDocument (vlax-get-acad-object)))
@@ -124,15 +125,15 @@
   (if (<= csf 0.0) (setq notes (cons "USERR1 (CSF) is 0: CSF = 1 used (grid, not ground)." notes) csf 1.0))
   (defun ha (a) (/ a 10000.0 csf csf))
 
-  ;; texts and centrelines on the text layer
-  (if (setq ss (ssget "_X" (list '(410 . "Model") (cons 8 ai:TextLayer))))
+  ;; texts and lines on every layer: (string point layer) / (middle length layer)
+  (if (setq ss (ssget "_X" '((0 . "TEXT,MTEXT,LINE,LWPOLYLINE") (410 . "Model"))))
     (repeat (setq i (sslength ss))
       (setq o (vlax-ename->vla-object (ssname ss (setq i (1- i)))))
       (cond ((wcmatch (vla-get-ObjectName o) "AcDbText,AcDbMText")
-             (setq texts (cons (list (ai:plain (vla-get-TextString o)) (vlax-get o 'InsertionPoint)) texts)))
+             (setq texts (cons (list (ai:plain (vla-get-TextString o)) (vlax-get o 'InsertionPoint) (vla-get-Layer o)) texts)))
             ((or (= (vla-get-ObjectName o) "AcDbLine")
                  (and (= (vla-get-ObjectName o) "AcDbPolyline") (not (ai:closed-p o))))
-             (setq lines (cons (list (vlax-curve-getPointAtDist o (/ (vla-get-Length o) 2.0)) (vla-get-Length o)) lines)))
+             (setq lines (cons (list (vlax-curve-getPointAtDist o (/ (vla-get-Length o) 2.0)) (vla-get-Length o) (vla-get-Layer o)) lines)))
       )
     )
   )
@@ -147,7 +148,7 @@
           (setq inv (ai:addto inv lay (list 1 (ha (vla-get-Area o)) 0)))
           (cond
             ;; overlap layers: one region per layer (shapes overlapping each other counted once)
-            ((member (strcase lay) (mapcar 'strcase (list ai:DispLayer ai:CutLayer ai:WetLayer)))
+            ((or (member (strcase lay) (mapcar 'strcase (list ai:DispLayer ai:CutLayer))) (member (strcase lay) ai:WetLayers))
              (if (setq r (ai:region o))
                (cond ((= (strcase lay) (strcase ai:DispLayer)) (if u-disp (vla-Boolean u-disp acUnion r) (setq u-disp r)))
                      ((= (strcase lay) (strcase ai:CutLayer)) (if u-cut (vla-Boolean u-cut acUnion r) (setq u-cut r)))
@@ -172,14 +173,33 @@
       (setq notes (cons (strcat row " at " (ai:centre pts) " can't be measured for overlaps (crosses itself?).") notes)))
     (if (member (strcase lay) '("PROP-AR" "PROP-RW"))
       (progn
-        (setq inside nil)
-        (foreach t1 texts (if (and (/= (car t1) "") (ai:inside pts (cadr t1)) (not (member (car t1) inside))) (setq inside (cons (car t1) inside))))
-        (cond ((null inside) (setq key "?") (setq notes (cons (strcat row " at " (ai:centre pts) ": no width text inside it on \"" ai:TextLayer "\".") notes)))
-              ((= 1 (length inside)) (setq key (car inside)))
-              (T (setq key (car inside)) (setq notes (cons (strcat row " at " (ai:centre pts) ": " (itoa (length inside)) " texts inside it (used " key ").") notes))))
-        (foreach l lines (if (ai:inside pts (car l)) (setq len (+ len (cadr l)))))
+        ;; width: text inside the road on the text layer; else a width-like text (15.00, Variable ...) on any layer
+        (setq inside nil anyT nil)
+        (foreach t1 texts
+          (if (and (/= (car t1) "") (ai:inside pts (cadr t1)))
+            (if (= (strcase (caddr t1)) (strcase ai:TextLayer))
+              (if (not (member (car t1) inside)) (setq inside (cons (car t1) inside)))
+              (setq anyT (cons t1 anyT)))))
+        (cond ((= 1 (length inside)) (setq key (car inside)))
+              (inside (setq key (car inside)) (setq notes (cons (strcat row " at " (ai:centre pts) ": " (itoa (length inside)) " texts inside it (used " key ").") notes)))
+              ((setq t1 (vl-some '(lambda (x) (if (wcmatch (strcase (car x)) "#*.##,VARIABLE*") x)) anyT))
+               (setq key (car t1))
+               (setq notes (cons (strcat row " at " (ai:centre pts) ": width \"" key "\" taken from layer \"" (caddr t1) "\" (not on \"" ai:TextLayer "\").") notes)))
+              (T (setq key "?")
+                 (setq notes (cons (strcat row " at " (ai:centre pts) ": no width text inside it. Texts inside: "
+                                           (if anyT (apply 'strcat (mapcar '(lambda (x) (strcat "\"" (car x) "\" on " (caddr x) "; ")) anyT)) "none")) notes))))
+        ;; length: lines inside on the text layer; else list what lines are inside, by layer
+        (setq byLay nil)
+        (foreach l lines
+          (if (ai:inside pts (car l))
+            (if (= (strcase (caddr l)) (strcase ai:TextLayer))
+              (setq len (+ len (cadr l)))
+              (setq byLay (ai:addto byLay (caddr l) (list 1 (cadr l)))))))
         (setq len (/ len csf))
-        (if (= len 0.0) (setq notes (cons (strcat row " at " (ai:centre pts) ": no centreline inside it (length 0).") notes)))
+        (if (= len 0.0)
+          (setq notes (cons (strcat row " at " (ai:centre pts) ": no centreline inside it on \"" ai:TextLayer "\" (length 0). Lines inside: "
+                                    (if byLay (apply 'strcat (mapcar '(lambda (x) (strcat (car x) " " (itoa (cadr x)) " piece(s) " (rtos (/ (caddr x) csf) 2 1) " m; ")) byLay)) "none"))
+                            notes)))
       )
     )
     (setq lp (cons (list row (cadddr p) key (ha (vla-get-Area o)) w c wt len (member (strcase lay) '("PROP-AR" "PROP-RW"))) lp))
