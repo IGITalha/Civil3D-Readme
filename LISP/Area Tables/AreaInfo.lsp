@@ -7,7 +7,8 @@
 ;;; Compare it with the signed PDF. Nothing in the drawing changes: the regions it makes to
 ;;; measure overlaps are deleted again before it ends (also on Esc / error).
 ;;;
-;;; Load: APPLOAD this file (or drag it in), then type AREAINFO. F2 shows the whole output.
+;;; Load: APPLOAD this file (or drag it in), then type AREAINFO. The output opens in Notepad
+;;; and is saved in Documents\AreaInfo\<drawing>.txt (Claude can read it from there).
 
 (vl-load-com)
 
@@ -27,7 +28,17 @@
 (defun ai:padr (s n) (if (> (strlen s) n) (setq s (substr s 1 n))) (while (< (strlen s) n) (setq s (strcat s " "))) s)
 (defun ai:h (x) (ai:padl (rtos x 2 3) 9))
 (defun ai:a (x) (ai:padl (rtos x 2 2) 8))
-(defun ai:out (s) (princ (strcat "\n" s)))
+(defun ai:out (s) (setq ai:buf (cons s ai:buf)) (princ (strcat "\n" s)))
+;;; save the output to Documents\AreaInfo\<drawing>.txt and open it in Notepad (monospaced, next to the PDF)
+(defun ai:show (/ dir fn f)
+  (setq dir (strcat (getenv "USERPROFILE") "\\Documents\\AreaInfo"))
+  (vl-mkdir dir)
+  (setq fn (strcat dir "\\" (vl-filename-base (getvar "DWGNAME")) ".txt"))
+  (if (setq f (open fn "w"))
+    (progn (foreach l (reverse ai:buf) (write-line l f)) (close f) (startapp "notepad" (strcat "\"" fn "\"")) (princ (strcat "\nSaved: " fn)))
+    (princ (strcat "\nCould not write " fn)))
+  (setq ai:buf nil)
+)
 
 (defun ai:propRow (lay) (cdr (assoc (strcase lay) ai:PropRows)))
 (defun ai:wsRow (lay)
@@ -107,7 +118,7 @@
 (defun c:AREAINFO (/ *error* arLine csf ha ss i o lay pts row inv notes pieces texts lines u-disp u-cut u-wet r
                      w c wt len inside lp key arRows wsRows dtRows tH tA tL x y n arTotal wet up rType)
   (defun *error* (m) (ai:cleanup) (if (not (wcmatch (strcase m) "*CANCEL*,*QUIT*")) (princ (strcat "\nAREAINFO: " m))) (princ))
-  (setq ai:temp nil
+  (setq ai:temp nil ai:buf nil
         ai:ms (vla-get-ModelSpace (vla-get-ActiveDocument (vlax-get-acad-object)))
         csf (getvar "USERR1") notes nil)
   (if (<= csf 0.0) (setq notes (cons "USERR1 (CSF) is 0: CSF = 1 used (grid, not ground)." notes) csf 1.0))
@@ -263,9 +274,11 @@
   (if notes
     (progn (ai:out "NOTES:") (foreach m (reverse notes) (ai:out (strcat "   - " m))))
     (ai:out "NOTES: none."))
-  (ai:out "Compare with the signed PDF. F2 shows all of it (select and copy).")
+  (ai:out (strcat "Drawing: " (getvar "DWGPREFIX") (getvar "DWGNAME")))
+  (ai:out "Compare with the signed PDF.")
 
   (ai:cleanup)
+  (ai:show)
   (princ)
 )
 
