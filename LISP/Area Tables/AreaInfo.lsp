@@ -4,6 +4,7 @@
 ;;;   1. every layer with polylines in model space (closed count, ground ha, open count)
 ;;;   2. the Area Required table only, for now (2026-12-15); road width from the layer name (B20)
 ;;;   3. notes (width not set, no centreline, open polylines, shapes that can't be measured)
+;;;      + length checks (2026-12-16): centreline pieces on top of each other; centreline longer than area / width
 ;;; Compare it with the signed PDF. Nothing in the drawing changes: the regions it makes to
 ;;; measure overlaps are deleted again before it ends (also on Esc / error).
 ;;;
@@ -62,6 +63,15 @@
       (setq tot (+ tot (- (cadr ds) (car ds)))))
     (setq ds (cdr ds)))
   tot
+)
+(defun ai:onTop (c others / L st d p hit q)                           ; metres of curve c lying within 1 m of another curve in others (a copy on top)
+  (setq L (vlax-curve-getDistAtParam c (vlax-curve-getEndParam c)) st 1.0 d 0.0 hit 0)
+  (while (<= d L)
+    (setq p (vlax-curve-getPointAtDist c d))
+    (if (and p (vl-some '(lambda (x) (and (not (equal x c)) (setq q (vlax-curve-getClosestPointTo x p)) (< (distance p q) 1.0))) others))
+      (setq hit (1+ hit)))
+    (setq d (+ d st)))
+  (* hit st)
 )
 (defun ai:plots-p (lay / e) (and (setq e (tblobjname "LAYER" lay)) (/= 0 (cdr (assoc 290 (entget e))))))
 (defun ai:wsRow (lay)
@@ -144,7 +154,7 @@
 ;;; Prop-AR 20 / Prop-AR 18 ... / Prop-AR Variable. One row per section layer. Sections are checked against the outline;
 ;;; Prop-AR is only checked, never a row: an outline with no sections is a warning, not in the table. Prop-RW: width still from the text inside it.
 (defun c:AREAINFO (/ *error* arLine csf ha ss i o lay pts row inv notes pieces texts lines u-disp r
-                     w len inside anyT byLay t1 lp key nm road arRows tH tA tL tRows ans outlines secs ro cov secTot covTot plotLays clUse li x n u noSec)
+                     w len inside anyT byLay t1 lp key nm road arRows tH tA tL tRows ans outlines secs ro cov secTot covTot plotLays clUse li x n u noSec cls)
   (defun *error* (m) (ai:cleanup) (ai:undoEnd) (if (not (wcmatch (strcase m) "*CANCEL*,*QUIT*")) (princ (strcat "\nAREAINFO: " m))) (princ))
   (setq ai:temp nil ai:buf nil ai:undo nil
         ai:ms (vla-get-ModelSpace (vla-get-ActiveDocument (vlax-get-acad-object)))
@@ -272,6 +282,17 @@
   (setq arRows (mapcar '(lambda (x) (list (car x) (ai:r3 (nth 1 x)) (ai:r3 (nth 2 x)) (nth 3 x))) arRows))
   (setq arRows (vl-sort arRows '(lambda (a b) (if (= (wcmatch (car a) "*Site") (wcmatch (car b) "*Site")) (< (car a) (car b)) (wcmatch (car a) "*Site")))))
   (if (null lp) (setq notes (cons "No closed polylines on Prop-WS / Prop-AR* / Prop-RW / Prop-Riser." notes)))
+  ;; length check (2026-12-16): cut corners only make area / width longer than the centreline, so a centreline
+  ;; clearly longer than area / width means extra lines on the centreline layer (26095: a copy + a measuring line)
+  (foreach x arRows
+    (if (and (wcmatch (car x) "*Access Road,*Right-of-Way")
+             (setq i (vl-string-search " " (car x)))
+             (setq w (distof (substr (car x) 1 i) 2)) (> w 0) (> (nth 3 x) 0.0))   ; "20.00 Access Road" -> 20; Variable has none
+      (progn
+        (setq u (/ (* (nth 1 x) 10000.0) w))                            ; ground m, from the row's ground ha
+        (if (> (nth 3 x) (+ u (max 5.0 (* 0.05 u))))
+          (setq notes (cons (strcat "WARNING: " (car x) ": centreline is " (itoa (fix (+ (nth 3 x) 0.999999))) " m but area / width is only about "
+                                    (itoa (fix (+ u 0.5))) " m. Extra lines on \"" ai:TextLayer "\"? See list 3.") notes))))))
 
   ;; ---------- print ----------
   (ai:out "")
@@ -308,12 +329,19 @@
   ;; every centreline piece: its length, ends, and how much of it is counted in each row (finds doubles and strays)
   (ai:out "")
   (ai:out (strcat "3. CENTRELINE PIECES on \"" ai:TextLayer "\" (ground m)"))
-  (setq n 0)
+  (setq n 0 cls nil)
+  (foreach l lines (if (= (strcase (caddr l)) (strcase ai:TextLayer)) (setq cls (cons (cadddr l) cls))))
   (foreach l lines
     (if (= (strcase (caddr l)) (strcase ai:TextLayer))
       (progn
         (setq o (cadddr l) n (1+ n))
         (ai:out (strcat "   " (itoa n) ". " (ai:fmt (/ (cadr l) csf) 1) " m  from " (ai:xy (vlax-curve-getStartPoint o)) " to " (ai:xy (vlax-curve-getEndPoint o))))
+        ;; a piece on top of another (2026-12-16, 26095 line 4): that stretch is counted twice. Pieces meeting end to end touch ~1 m only.
+        (if (>= (setq li (/ (ai:onTop o cls) csf)) 5.0)
+          (progn
+            (ai:out (strcat "        << " (ai:fmt li 0) " m of it lies on top of another centreline piece: counted twice"))
+            (setq notes (cons (strcat "WARNING: centreline piece " (itoa n) " (" (ai:fmt (/ (cadr l) csf) 1) " m) lies on top of another piece for "
+                                      (ai:fmt li 0) " m, so that stretch is counted twice. Delete the copy.") notes))))
         (setq x nil)
         (foreach u clUse (if (equal (car u) o) (setq x (cons u x))))
         (if x
