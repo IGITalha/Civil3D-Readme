@@ -8,13 +8,20 @@
 ;;;                             the edges outside that line are the cut corner
 ;;;        end        (green)   a run of edges with no partner where the road turns round
 ;;;                             (the edge before the run and the edge after it are partners)
+;;;        step       (blue)    a run square across the road (80 deg or more) between two widths:
+;;;                             the width jumps with no length along the road, so no piece of its own
 ;;;        variable   (white)   any other run of edges with no partner (the width is changing)
 ;;;   3. draws split lines and the width pieces (layer "AI Test Pieces"):
 ;;;        width change in the middle  -> square across at both ends of the run (snaps to a corner
-;;;                                       within 0.5 m)
-;;;        width change at a bend      -> corner to corner
-;;;        end with extra edges and no cut corner -> corner to corner if within 1.5 x width,
-;;;                                       otherwise the end edge carried across; that bit is Variable
+;;;                                       within 0.5 m; if it lands within half the width of a corner
+;;;                                       where the other side changes width, corner to corner)
+;;;        width change at a bend      -> corner to corner (only if the two edges share no width:
+;;;                                       a long edge can be across from both a 20 and a 30)
+;;;        end with an edge under 25 deg to the road that runs along it farther than the road is wide
+;;;                                    -> the road narrows there; that bit is Variable. Cut: corner to
+;;;                                       corner if within 1.5 x width, else the end edge carried across,
+;;;                                       else square across from the last full-width corner
+;;;        end edges all cutting across (25 deg or more) -> just the end, no split
 ;;;        each piece: sides running together at one width -> that width, otherwise Variable
 ;;;   4. lists everything, with the pieces added up like the Area Required table and a self-check
 ;;; Layers "AI Test Edges" and "AI Test Pieces" do not plot. One UNDO removes it all.
@@ -93,6 +100,14 @@
         (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0)) (setq out (cons (list (car o) gap) out))))))
   (vl-sort out '(lambda (x y) (< (cadr x) (cadr y)))))
 
+(defun ed:toroad (edl k r / x)                                 ; angle between edge k and road edge r, 0..90
+  (setq x (ed:adiff (nth 5 (nth k edl)) (nth 5 (nth r edl))))
+  (if (> x 90.0) (- 180.0 x) x))
+
+(defun ed:samew (edl i j csf)                                  ; do edges i and j share a width (any partner, within 0.05)?
+  (vl-some '(lambda (x) (vl-some '(lambda (y) (<= (abs (- (/ (cadr x) csf) (/ (cadr y) csf))) 0.05)) (ed:pr edl j)))
+           (ed:pr edl i)))
+
 (defun ed:pr (edl i) (nth 7 (nth i edl)))                      ; partners of edge i
 (defun ed:isPr (edl i j) (assoc j (ed:pr edl i)))              ; is j a partner of i: (j gap) or nil
 (defun ed:gap (edl i) (cadr (car (ed:pr edl i))))              ; nearest gap of edge i (grid)
@@ -113,10 +128,12 @@
   (foreach v pts (if (< (setq d (distance v pt)) bd) (setq bd d b v)))
   b)
 
-(defun ed:addsplit (splits a b why pts)
-  (setq a (ed:snap a pts) b (ed:snap b pts))
+(defun ed:addsplit (splits a b why pts / ia ib n)
+  (setq a (ed:snap a pts) b (ed:snap b pts) n (length pts)
+        ia (vl-position a pts) ib (vl-position b pts))
   (cond
     ((< (distance a b) 0.01) splits)
+    ((and ia ib (or (= ib (rem (1+ ia) n)) (= ia (rem (1+ ib) n)))) splits)   ; just an edge of the outline
     ((vl-some '(lambda (s) (or (and (< (distance (car s) a) 0.01) (< (distance (cadr s) b) 0.01))
                                (and (< (distance (car s) b) 0.01) (< (distance (cadr s) a) 0.01)))) splits)
      splits)
@@ -154,7 +171,7 @@
                 gap (abs (ed:crs (nth 3 e) (ed:sub (car o) (car e)))))
           (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0) (or (null g) (< gap g))) (setq g gap)))))
     (cond (g (setq ws (cons (/ g csf) ws)))
-          ((not (member (nth (nth 5 e) labs) '("cut corner" "end"))) (setq bad T))))
+          ((not (member (nth (nth 5 e) labs) '("cut corner" "end" "step"))) (setq bad T))))
   (if (and (not bad) ws (vl-every '(lambda (x) (<= (abs (- x (car ws))) 0.05)) ws))
     (rtos (/ (apply '+ ws) (length ws)) 2 2)
     "Variable"))
@@ -162,7 +179,7 @@
 ;; ---------- the command ----------
 (defun c:EDGES ( / sel ed raw pts arcs n i j k p q e o csf sgn edl doc labs p0 gs ge runs r len ids
                    eb ea pv nx off isend be ae hit cut endi pA qB w h1 h2 splits notes f oe of cc h
-                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g)
+                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4)
   (setq sel (entsel "\nPick the Prop-AR outline (polyline): "))
   (cond
     ((null sel) (princ "\nNothing picked."))
@@ -213,6 +230,14 @@
              (if gs (setq runs (append runs (list (list gs ge (rem (+ gs n -1) n) j))) gs nil)))
            (setq k (1+ k)))))
 
+     ;; corners where the width changes at a bend (two edges with partners, no width in common)
+     (setq i 0 chg nil used nil)
+     (while (< i n)
+       (setq f (rem (1+ i) n))
+       (if (and (ed:pr edl i) (ed:pr edl f) (not (ed:samew edl i f csf)))
+         (setq chg (cons (nth 2 (nth i edl)) chg)))
+       (setq i (1+ i)))
+
      (foreach r runs
        (setq gs (car r) ge (cadr r) eb (caddr r) ea (cadddr r)
              len (1+ (rem (+ (- ge gs) n) n)) ids '() k 0)
@@ -252,10 +277,14 @@
                  (foreach x cut (setq labs (ed:setn labs x "cut corner")))
                  (foreach x endi (setq labs (ed:setn labs x "end"))))
                (progn
-                 ;; no cut corner: split the end off; it becomes a Variable piece
+                 ;; no cut corner. If an end edge runs nearly along the road (under 25 deg), the road
+                 ;; keeps narrowing there: split that bit off as Variable. Otherwise it is just the end.
                  (foreach x ids (setq labs (ed:setn labs x "end")))
                  (setq pA (nth 2 be) qB (nth 1 ae) w (cadr isend))
                  (cond
+                   ((not (vl-some '(lambda (y) (and (< (ed:toroad edl y eb) 25.0)
+                                                    (> (* (nth 3 (nth y edl)) (cos (* pi (/ (ed:toroad edl y eb) 180.0)))) w)))
+                                   ids)) nil)
                    ((<= (distance pA qB) (* 1.5 w))
                     (setq splits (ed:addsplit splits pA qB "end: corner to corner" pts)))
                    ((and (setq h1 (ed:ray qB (list (- (car (nth 4 (nth ge edl)))) (- (cadr (nth 4 (nth ge edl)))))
@@ -265,21 +294,42 @@
                    ((and (setq h2 (ed:ray pA (nth 4 (nth gs edl)) (+ (nth 3 (nth gs edl)) 0.01) edl))
                          (<= (car h2) (* 1.5 w)) (member (cadr h2) (list eb ea)))
                     (setq splits (ed:addsplit splits pA (caddr h2) (strcat "end: edge " (itoa (1+ gs)) " carried across") pts)))
+                   ((progn
+                      (setq h3 (ed:ray pA (nth 6 be) 0.01 edl) h4 (ed:ray qB (nth 6 ae) 0.01 edl))
+                      (if (and h3 (not (member (cadr h3) (list eb ea)))) (setq h3 nil))
+                      (if (and h4 (not (member (cadr h4) (list eb ea)))) (setq h4 nil))
+                      (or h3 h4))
+                    (if (and h4 (or (null h3) (< (ed:dot (nth 4 be) (ed:sub qB pA)) 0.0)))
+                      (setq splits (ed:addsplit splits qB (caddr h4) "end: square across from the last full-width corner" pts))
+                      (setq splits (ed:addsplit splits pA (caddr h3) "end: square across from the last full-width corner" pts))))
                    (T (setq notes (append notes (list (strcat "CHECK: could not split off the end at edges "
-                                                              (itoa (1+ gs)) "-" (itoa (1+ ge))))))))))))))
+                                                              (itoa (1+ gs)) "-" (itoa (1+ ge)))))))))))))
          ;; width change in the middle: square across at both ends of the run
          (T
+          ;; a run square across the road (80 deg or more) is a step: no length along the road
+          (if (vl-every '(lambda (y) (>= (ed:toroad edl y eb) 80.0)) ids)
+            (foreach y ids (setq labs (ed:setn labs y "step"))))
           (foreach x (list (list (nth 2 (nth eb edl)) (nth eb edl)) (list (nth 1 (nth ea edl)) (nth ea edl)))
             (if (setq h (ed:ray (car x) (nth 6 (cadr x)) 0.01 edl))
-              (setq splits (ed:addsplit splits (car x) (caddr h) "width change: square across" pts))
-              (setq notes (append notes (list (strcat "CHECK: nothing straight across from edge " (itoa (1+ (car (cadr x))))))))))))
+              (progn
+                ;; the other side changes width near where the line lands: go corner to corner
+                (setq cc nil w (* 0.5 (car h)))
+                (foreach y chg
+                  (if (and (not (equal y (car x) 0.01)) (<= (distance y (caddr h)) w))
+                    (setq cc y w (distance y (caddr h)))))
+                (if cc
+                  (setq splits (ed:addsplit splits (car x) cc "width change: corner to corner (the other side changes width here)" pts)
+                        used (cons cc used))
+                  (setq splits (ed:addsplit splits (car x) (caddr h) "width change: square across" pts))))
+              (setq notes (append notes (list (strcat "CHECK: nothing straight across from edge " (itoa (1+ (car (cadr x)))))))))))))
 
      ;; width change at a bend between two edges that both have partners: corner to corner
      (setq i 0)
      (while (< i n)
        (setq f (rem (1+ i) n))
        (if (and (ed:pr edl i) (ed:pr edl f)
-                (> (abs (- (/ (ed:gap edl i) csf) (/ (ed:gap edl f) csf))) 0.05))
+                (not (ed:samew edl i f csf))                   ; no width in common: the width changes here
+                (not (member (nth 2 (nth i edl)) used)))       ; not already joined to a Variable run
          (progn
            (setq oe (car (car (ed:pr edl i))) of (car (car (ed:pr edl f))) cc nil)
            (cond ((= (rem (1+ of) n) oe) (setq cc (nth 1 (nth oe edl))))
@@ -332,7 +382,7 @@
            (ed:line pA qB 2)
            (ed:text (list (/ (+ (car pA) (car qB)) 2.0) (/ (+ (cadr pA) (cadr qB)) 2.0))
                     (rtos (/ (ed:gap edl (car e)) csf) 2 2) 1.5 2 "AI Test Edges")))
-       (setq col (cdr (assoc (nth (car e) labs) '(("side" . 6) ("cut corner" . 4) ("end" . 3) ("variable" . 7)))))
+       (setq col (cdr (assoc (nth (car e) labs) '(("side" . 6) ("cut corner" . 4) ("end" . 3) ("step" . 5) ("variable" . 7)))))
        (ed:text (list (+ (car pA) (* 3.0 (car (nth 6 e)))) (+ (cadr pA) (* 3.0 (cadr (nth 6 e)))))
                 (itoa (1+ (car e))) 2.0 col "AI Test Edges"))
      ;; pieces
@@ -407,9 +457,9 @@
        "  Bend      = how much it turns from the edge before it (0 deg = straight on)"
        "  Partner   = the nearest edge on the other side of the road running side by side with it"
        "  Width     = straight-across distance to the partner (ground metres)"
-       "  Label     = side / cut corner / end / variable (see the top of inv-edges.lsp)"
+       "  Label     = side / cut corner / end / step / variable (see the top of inv-edges.lsp)"
        ""
-       "Edge numbers: magenta side, cyan cut corner, green end, white variable. Yellow lines = width."
+       "Edge numbers: magenta side, cyan cut corner, green end, blue step, white variable. Yellow lines = width."
        "Pieces: one colour per width, red = Variable. Test layers do not plot. UNDO once removes it all.")))
 
      (foreach s lines (princ (strcat "\n" s)))
