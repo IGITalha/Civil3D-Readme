@@ -1,6 +1,7 @@
 ;;; EDGES - investigation only (does not change the polyline)
 ;;; Pick a closed polyline (the Prop-AR outline). It:
 ;;;   1. finds each edge's partner across the road and the width (yellow lines)
+;;;      (an arc edge is followed in short straight pieces of 0.4 deg or less: B29)
 ;;;   2. gives every edge a label (number colour in the drawing):
 ;;;        side       (magenta) has a partner across the road
 ;;;        cut corner (cyan)    at a bend: one edge on its own where the road turns, cutting across
@@ -17,8 +18,8 @@
 ;;;                                       within 0.5 m; if it lands within half the width of a corner
 ;;;                                       where the other side changes width or starts narrowing,
 ;;;                                       corner to corner: B23)
-;;;        width change at a bend      -> corner to corner (only if the two edges share no width:
-;;;                                       a long edge can be across from both a 20 and a 30)
+;;;        width change at a bend      -> corner to corner, if the widths right at the corner differ
+;;;                                       (a long edge can be across from both a 20 and a 30: B32)
 ;;;        width change at a cut corner -> outer corner to the end of the cut on the wider side:
 ;;;                                       the cut corner goes with the narrower road (B26)
 ;;;        end with an edge under 25 deg to the road that runs along it farther than the road is wide
@@ -27,11 +28,20 @@
 ;;;                                       (turns back over 135 deg), else the end edge carried across,
 ;;;                                       else square across from the last full-width corner
 ;;;        end edges all cutting across (25 deg or more) -> just the end, no split
+;;;        T-junction: an edge between the two sides of a road arm -> road end, even with a far
+;;;                                       parallel edge, if that edge has a nearer partner (B28)
+;;;        short road (one rectangle, every edge has a partner, one edge lies along the pad Prop-WS)
+;;;                                    -> that edge and the one across are the ends: width = end's
+;;;                                       length, length = gap between the ends, no split (B27)
+;;;        single end edge that is a funnel closing to a point -> square across, funnel Variable (B34)
 ;;;        each piece: sides running together at one width -> that width, otherwise Variable
+;;;                                       (widths within 0.1 m are the same; named after the whole metre: B33)
 ;;;   4. generates the centreline (layer "AI Test Centreline", cut per piece, piece colour, length on it):
 ;;;      through the middle of every line across
 ;;;      the road (split lines, bends, and at a cut corner the lines from the outer corner to both
 ;;;      ends of the cut), straight middle to middle, out to the outline at both ends
+;;;      (where that straight line would leave the road, it follows the middle of the road: B30)
+;;;      (a stepped end - two parallel end edges with a jog between - goes on to the far one: B31)
 ;;;   5. lists everything, with the pieces added up like the Area Required table (Length = the
 ;;;      generated centreline cut at the split lines) and a self-check
 ;;; Layers "AI Test Edges" and "AI Test Pieces" do not plot. One UNDO removes it all.
@@ -132,9 +142,27 @@
   (setq x (ed:adiff (nth 5 (nth k edl)) (nth 5 (nth r edl))))
   (if (> x 90.0) (- 180.0 x) x))
 
-(defun ed:samew (edl i j csf)                                  ; do edges i and j share a width (any partner, within 0.05)?
-  (vl-some '(lambda (x) (vl-some '(lambda (y) (<= (abs (- (/ (cadr x) csf) (/ (cadr y) csf))) 0.05)) (ed:pr edl j)))
+(defun ed:samew (edl i j csf)                                  ; do edges i and j share a width (any partner, within 0.1: B33)?
+  (vl-some '(lambda (x) (vl-some '(lambda (y) (<= (abs (- (/ (cadr x) csf) (/ (cadr y) csf))) 0.1)) (ed:pr edl j)))
            (ed:pr edl i)))
+
+;; width of edge i right at point p: the gap to the partner nearest p (a long edge can be across from a
+;; 10 m road at one end and a 15 m bay at the other: only the one at p counts)
+(defun ed:wAt (edl i p / best bd cov o a u L t0 tt q d)
+  ;; first choice: a partner straight across from p (p lands on it); else the nearest one
+  (foreach x (ed:pr edl i)
+    (setq o (nth (car x) edl) a (nth 1 o) u (nth 4 o) L (nth 3 o)
+          t0 (ed:dot u (ed:sub p a)) tt (max 0.0 (min L t0))
+          q (list (+ (car a) (* tt (car u))) (+ (cadr a) (* tt (cadr u))))
+          d (distance p q))
+    (cond ((and (>= t0 -0.5) (<= t0 (+ L 0.5)))
+           (if (or (not cov) (< d bd)) (setq bd d best (cadr x) cov T)))
+          ((and (not cov) (or (null bd) (< d bd))) (setq bd d best (cadr x)))))
+  best)
+;; at the corner where edge i ends and edge f starts: is the width the same on both sides of the corner? (B32)
+(defun ed:samewAt (edl i f csf / c wi wf)
+  (setq c (nth 2 (nth i edl)) wi (ed:wAt edl i c) wf (ed:wAt edl f c))
+  (and wi wf (<= (abs (- (/ wi csf) (/ wf csf))) 0.1)))
 
 (defun ed:between (a p q / t1 t2)                              ; does direction a lie inside the turn from p to q?
   (setq t1 (ed:sdiff p a) t2 (ed:sdiff a q))
@@ -237,6 +265,21 @@
 ;; outer corner to the two ends of the cut. Straight from middle to middle (also through Variable
 ;; pieces), and out to the outline at both road ends.
 (defun ed:mid (a b) (list (/ (+ (car a) (car b)) 2.0) (/ (+ (cadr a) (cadr b)) 2.0)))
+;; points along the edge p-q with bulge b: p, then the points along the arc (not q); 0.4 deg or less apart
+(defun ed:arcpts (p q b / th c k m u nn d cen r a0 j out)
+  (if (< (abs b) 1e-9)
+    (list p)
+    (progn
+      (setq th (* 4.0 (atan b)) c (distance p q)
+            k (max 2 (fix (+ 1.0 (/ (abs (* th (/ 180.0 pi))) 0.4))))
+            m (ed:mid p q) u (ed:unit p q) nn (list (- (cadr u)) (car u))
+            d (/ (* 0.5 c (cos (/ th 2.0))) (sin (/ th 2.0)))
+            cen (list (+ (car m) (* d (car nn))) (+ (cadr m) (* d (cadr nn))))
+            r (distance cen p) a0 (angle cen p) j 1 out (list p))
+      (while (< j k)
+        (setq out (cons (polar cen (+ a0 (* th (/ (float j) k))) r) out) j (1+ j)))
+      (reverse out))))
+
 (defun ed:unit (a b / L) (setq L (distance a b)) (list (/ (- (car b) (car a)) L) (/ (- (cadr b) (cadr a)) L)))
 
 (defun ed:outer (edl eb ea n)                                  ; corner on the other side, across from a lone edge between eb and ea
@@ -254,7 +297,37 @@
   out)
 
 ;; returns (points cross-lines notes)
-(defun ed:gencl (edl runs labs splits n csf ncuts / cum s per ends xl i f v hit x y c r1 r2 sL0 sR0 span fw ky ms out nts m h e p sp r)
+;; a stepped road end (B31, 25420): the end is two parallel edges pointing the same way with a jog between them,
+;; the second farther out along the road. The road really ends at the far one: the centreline goes on from a
+;; (last point; b = the one before) to the middle of the far edge, round the inside corner of the jog if the
+;; straight line would leave the road. Returns the points to add, from a outwards, or nil.
+(defun ed:stepEnd (a b r edl n / ids i k e1 e3 u near far c out)
+  (setq ids nil i (car r))
+  (setq ids (list i))
+  (while (/= i (cadr r)) (setq i (rem (1+ i) n) ids (cons i ids)))
+  (setq ids (reverse ids) u (ed:unit b a) k 0)
+  (while (and (not out) (< (+ k 2) (length ids)))
+    (setq e1 (nth (nth k ids) edl) e3 (nth (nth (+ k 2) ids) edl))
+    (if (and (< (ed:adiff (nth 5 e1) (nth 5 e3)) 0.5)                                ; same direction
+             (<= 45.0 (ed:adiff (nth 5 e1) (nth 5 (nth (nth (1+ k) ids) edl))) 135.0)) ; jog across
+      (progn
+        (if (> (ed:dot u (ed:sub (ed:mid (nth 1 e3) (nth 2 e3)) (ed:mid (nth 1 e1) (nth 2 e1)))) 0.0)
+          (setq near e1 far e3 c (nth 2 e1))                       ; jog corner = where the near edge ends
+          (setq near e3 far e1 c (nth 1 e3)))
+        (setq far (ed:mid (nth 1 far) (nth 2 far)))
+        (setq out (if (< (ed:clipLen a far pts) (- (distance a far) 0.5)) (list c far) (list far)))))
+    (setq k (1+ k)))
+  out)
+
+(defun ed:posPt (s edl cum per / out tt)                         ; the point that sits s round the outline
+  (setq s (rem (+ s per per) per))
+  (foreach e edl
+    (if (and (not out) (>= s (- (nth (car e) cum) 1e-9)) (<= s (+ (nth (car e) cum) (nth 3 e) 1e-9)))
+      (setq tt (- s (nth (car e) cum))
+            out (list (+ (car (nth 1 e)) (* tt (car (nth 4 e)))) (+ (cadr (nth 1 e)) (* tt (cadr (nth 4 e))))))))
+  out)
+
+(defun ed:gencl (edl runs labs splits n csf ncuts / cum s per ends xl i f v hit x y c r1 r2 sL0 sR0 span fw ky ms out nts m h e p sp r sa sb oe dL dR k j)
   (setq s 0.0)
   (foreach e edl (setq cum (append cum (list s)) s (+ s (nth 3 e))))
   (setq per s)
@@ -270,7 +343,9 @@
       (while (< i n)                                             ; bends: inner corner to outer corner
         (setq f (rem (1+ i) n) v (nth 2 (nth i edl)))
         (if (and (ed:pr edl i) (ed:pr edl f) (ed:samew edl i f csf)
-                 (>= (ed:adiff (nth 5 (nth i edl)) (nth 5 (nth f edl))) 0.5))
+                 (or (>= (ed:adiff (nth 5 (nth i edl)) (nth 5 (nth f edl))) 0.5)
+                     (and (or (nth i src) (nth f src))             ; along a curve every corner is a small bend (B29)
+                          (>= (ed:adiff (nth 5 (nth i edl)) (nth 5 (nth f edl))) 0.01))))
           (progn
             (setq hit nil)
             (foreach x (ed:pr edl i)
@@ -297,21 +372,44 @@
             sR0 (+ (nth (caddr r1) cum) (nth 3 (nth (caddr r1) edl)))
             span (fw sL0 (+ (nth (caddr r2) cum) (nth 3 (nth (caddr r2) edl)))))
       (foreach x xl
-        (setq ky 0.0)
+        (setq ky 0.0 sa nil sb nil)
         (foreach p (list (car x) (cadr x))
           (if (setq s (ed:pos p edl cum))
-            (setq ky (+ ky (if (<= (fw sL0 s) (+ span 0.01)) (fw sL0 s) (fw s sR0))))))
-        (setq ms (cons (list ky (ed:mid (car x) (cadr x))) ms)))
+            (if (<= (fw sL0 s) (+ span 0.01))
+              (setq ky (+ ky (fw sL0 s)) sa s)                       ; on side L (runs forward from end 1)
+              (setq ky (+ ky (fw s sR0)) sb s))))                    ; on side R (runs back from end 1)
+        (setq ms (cons (list ky (ed:mid (car x) (cadr x)) sa sb) ms)))
       (foreach x (vl-sort ms '(lambda (a b) (< (car a) (car b))))
-        (if (not (vl-some '(lambda (q) (< (distance q (cadr x)) 0.05)) out)) (setq out (cons (cadr x) out))))
+        (if (not (vl-some '(lambda (q) (< (distance (cadr q) (cadr x)) 0.05)) oe)) (setq oe (cons x oe))))
+      (setq oe (reverse oe) out nil)
+      ;; where the straight line from one middle to the next would leave the road (a long Variable stretch
+      ;; with nothing across it), follow the middle of the road instead: halfway between the two sides,
+      ;; every 2 m or so (B30)
+      (while oe
+        (setq x (car oe) out (cons (cadr x) out))
+        (if (and (cadr oe) (caddr x) (cadddr x) (caddr (cadr oe)) (cadddr (cadr oe))
+                 (< (ed:clipLen (cadr x) (cadr (cadr oe)) pts) (- (distance (cadr x) (cadr (cadr oe))) 0.5)))
+          (progn
+            (setq y (cadr oe) dL (fw (caddr x) (caddr y)) dR (fw (cadddr y) (cadddr x))
+                  k (max 2 (fix (/ (max dL dR) 2.0))) j 1)
+            (while (< j k)
+              (setq out (cons (ed:mid (ed:posPt (+ (caddr x) (* dL (/ (float j) k))) edl cum per)
+                                      (ed:posPt (- (cadddr x) (* dR (/ (float j) k))) edl cum per)) out)
+                    j (1+ j)))))
+        (setq oe (cdr oe)))
       (setq out (reverse out))
       ;; out to the outline at an end made of more than one edge (cut corners, rounded or narrowing end)
+      ;; (a stepped end, B31: carried on round the inside corner of the jog to the middle of the far end)
       (if (and (cdr out) (/= (car r1) (cadr r1)))
-        (if (setq h (ed:ray (car out) (ed:unit (cadr out) (car out)) 0.01 edl)) (setq out (cons (caddr h) out))))
+        (if (setq h (ed:stepEnd (car out) (cadr out) r1 edl n))
+          (setq out (append (reverse h) out))
+          (if (setq h (ed:ray (car out) (ed:unit (cadr out) (car out)) 0.01 edl)) (setq out (cons (caddr h) out)))))
       (if (and (cdr out) (/= (car r2) (cadr r2)))
         (progn
           (setq m (reverse out))
-          (if (setq h (ed:ray (car m) (ed:unit (cadr m) (car m)) 0.01 edl)) (setq out (append out (list (caddr h)))))))
+          (if (setq h (ed:stepEnd (car m) (cadr m) r2 edl n))
+            (setq out (append out h))
+            (if (setq h (ed:ray (car m) (ed:unit (cadr m) (car m)) 0.01 edl)) (setq out (append out (list (caddr h))))))))
       (list out xl (reverse nts)))))
 
 (defun ed:opl (pl col lay)                                     ; open polyline
@@ -324,7 +422,40 @@
   (while (cdr cl) (setq t2 (+ t2 (ed:clipLen (car cl) (cadr cl) pl)) cl (cdr cl)))
   t2)
 
+;; does the edge a-b lie along a line or polyline on layer lay (its quarter, middle and three-quarter
+;; points all on one segment)? Read only.
+(defun ed:along (a b lay / ss i e ed p q segs hit f)
+  (setq f '(lambda (u) (list (+ (car a) (* u (- (car b) (car a)))) (+ (cadr a) (* u (- (cadr b) (cadr a)))))))
+  (if (setq ss (ssget "X" (list '(0 . "LINE,LWPOLYLINE") (cons 8 lay))))
+    (progn
+      (setq i 0)
+      (while (and (not hit) (< i (sslength ss)))
+        (setq e (ssname ss i) i (1+ i) ed (entget e) segs nil)
+        (if (= (cdr (assoc 0 ed)) "LINE")
+          (setq segs (list (list (cdr (assoc 10 ed)) (cdr (assoc 11 ed)))))
+          (progn
+            (setq p nil)
+            (foreach g ed (if (= (car g) 10) (setq p (cons (list (cadr g) (caddr g)) p))))
+            (setq p (reverse p) segs (mapcar 'list p (cdr p)))
+            (if (= 1 (logand 1 (cdr (assoc 70 ed)))) (setq segs (cons (list (last p) (car p)) segs)))))
+        (setq hit (vl-some '(lambda (s / l)
+                              (setq l (distance (car s) (cadr s)))
+                              (and (> l 0.001)
+                                   (vl-every '(lambda (u / q)
+                                                (setq q (apply f (list u)))
+                                                (< (abs (- (+ (distance (car s) q) (distance q (cadr s))) l)) 0.02))
+                                             '(0.25 0.5 0.75))))
+                           segs)))))
+  hit)
+
 (defun ed:pr (edl i) (nth 7 (nth i edl)))                      ; partners of edge i
+(defun ed:nextPr (edl i d n / k j r)                            ; nearest edge with partners before (d -1) or after (d 1) edge i
+  (setq k 1)
+  (while (and (not r) (< k n))
+    (setq j (rem (+ i (* d k) n n) n))
+    (if (ed:pr edl j) (setq r j))
+    (setq k (1+ k)))
+  r)
 (defun ed:isPr (edl i j) (assoc j (ed:pr edl i)))              ; is j a partner of i: (j gap) or nil
 (defun ed:gap (edl i) (cadr (car (ed:pr edl i))))              ; nearest gap of edge i (grid)
 
@@ -387,15 +518,23 @@
                 gap (abs (ed:crs (nth 3 e) (ed:sub (car o) (car e)))))
           (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0) (or (null g) (< gap g))) (setq g gap)))))
     (cond (g (setq ws (cons (/ g csf) ws)))
-          ((not (member (nth (nth 5 e) labs) '("cut corner" "end" "step"))) (setq bad T))))
-  (if (and (not bad) ws (vl-every '(lambda (x) (<= (abs (- x (car ws))) 0.05)) ws))
-    (rtos (/ (apply '+ ws) (length ws)) 2 2)
+          ((member (nth (nth 5 e) labs) '("cut corner" "end" "step")))
+          ;; a piece of a curved side that carries on past the other side (B29): part of that side
+          ((and (nth (nth 5 e) src) (ed:pr edl (nth 5 e))))
+          (T (setq bad T))))
+  ;; widths within 0.1 m are the same width, named after the whole metre if within 0.1 of it (14.91, 14.98,
+  ;; 15.01 -> 15.00: B33)
+  (if (and (not bad) ws (vl-every '(lambda (x) (<= (abs (- x (car ws))) 0.1)) ws))
+    (progn
+      (setq g (/ (apply '+ ws) (length ws)))
+      (if (<= (abs (- g (fix (+ g 0.5)))) 0.1) (setq g (float (fix (+ g 0.5)))))
+      (rtos g 2 2))
     "Variable"))
 
 ;; ---------- the command ----------
 (defun c:EDGES ( / sel ed raw pts arcs n i j k p q e o csf sgn edl doc labs p0 gs ge runs r len ids
                    eb ea pv nx off isend be ae hit cut endi pA qB w h1 h2 splits notes f oe of cc h
-                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4 mids cands own cls clarcs tH tA tL hh aa ll gcl gxl dl y ncuts cutsz lg)
+                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4 mids cands own cls clarcs tH tA tL hh aa ll gcl gxl dl y ncuts cutsz lg stub stubwd tends blg rep src)
   (setq sel (entsel "\nPick the Prop-AR outline (polyline): "))
   (cond
     ((null sel) (princ "\nNothing picked."))
@@ -405,16 +544,24 @@
      (princ "\nThat polyline has fewer than 3 corners: nothing to split."))
     (T
      ;; corners of the polyline, without repeated points
-     (setq raw '() arcs 0)
+     ;; an arc edge is followed in short straight pieces (0.4 deg or less each), so the two sides of a
+     ;; curved road stay side by side all the way round (B29)
+     (setq raw '() blg '() arcs 0 rep 0 src nil)
      (foreach g ed
-       (cond ((= (car g) 10) (setq raw (cons (list (cadr g) (caddr g)) raw)))
-             ((and (= (car g) 42) (/= (cdr g) 0.0)) (setq arcs (1+ arcs)))))
-     (setq raw (reverse raw) pts '() i 0)
+       (cond ((= (car g) 10) (setq raw (cons (list (cadr g) (caddr g)) raw) blg (cons 0.0 blg)))
+             ((= (car g) 42) (setq blg (cons (cdr g) (cdr blg))) (if (/= (cdr g) 0.0) (setq arcs (1+ arcs))))))
+     (setq raw (reverse raw) blg (reverse blg) pts '() i 0)
      (while (< i (length raw))
-       (if (> (distance (nth i raw) (nth (rem (1+ i) (length raw)) raw)) 0.001)
-         (setq pts (cons (nth i raw) pts)))
+       (setq q (nth (rem (1+ i) (length raw)) raw))
+       (if (> (distance (nth i raw) q) 0.001)
+         (progn
+           (setq y (ed:arcpts (nth i raw) q (nth i blg))
+                 pts (append (reverse y) pts))
+           ;; which arc each piece came from (nil = a straight edge)
+           (foreach x y (setq src (cons (if (< (abs (nth i blg)) 1e-9) nil i) src))))
+         (setq rep (1+ rep)))
        (setq i (1+ i)))
-     (setq pts (reverse pts) n (length pts))
+     (setq pts (reverse pts) src (reverse src) n (length pts))
 
      ;; scale factor: blank drawings have no USERR1, so ask
      (setq csf (getvar "USERR1"))
@@ -432,6 +579,50 @@
      ;; ---- 1. edges and partners ----
      (setq edl (ed:mkedges pts sgn))
      (setq edl (mapcar '(lambda (e) (ed:setn e 7 (ed:partners e edl))) edl))
+     ;; a piece of an arc with nothing straight across (the outer side of a bend carries on past the
+     ;; inner side) is still that curved side: it takes the partner of the nearest piece of the same arc (B29)
+     (setq edl (mapcar '(lambda (e / s0 best)
+                          (if (and (null (nth 7 e)) (setq s0 (nth (car e) src)))
+                            (progn
+                              (foreach o edl
+                                (if (and (= (nth (car o) src) s0) (nth 7 o)
+                                         (or (null best) (< (abs (- (car o) (car e))) (abs (- (car best) (car e))))))
+                                  (setq best o)))
+                              (if best (ed:setn e 7 (nth 7 best)) e))
+                            e))
+                       edl))
+     ;; and the other way round: the edge across lists those pieces too (after its own partners)
+     (setq edl (mapcar '(lambda (e / add)
+                          (foreach o edl
+                            (if (and (nth (car o) src) (assoc (car e) (nth 7 o)) (not (assoc (car o) (nth 7 e))))
+                              (setq add (cons (list (car o) (cadr (assoc (car e) (nth 7 o)))) add))))
+                          (if add (ed:setn e 7 (append (nth 7 e) (reverse add))) e))
+                       edl))
+     ;; T-junction (B28): an edge whose nearest road sides before and after it are partners of each
+     ;; other (the two sides of a road arm, crossing it at 45-135 deg) closes that arm: it is a road
+     ;; end, not a side. Only when the edge "across" from it already has a nearer partner (the road
+     ;; that edge belongs to is narrower), so a plain rectangle (B27) is not touched. 25305: edge 16.
+     (setq tends nil i 0)
+     (while (< i n)
+       (if (ed:pr edl i)
+         (progn
+           (setq pv (ed:nextPr edl i -1 n) nx (ed:nextPr edl i 1 n))
+           (if (and pv nx (/= pv nx) (ed:isPr edl pv nx)
+                    (<= 45.0 (abs (ed:sdiff (nth 5 (nth i edl)) (nth 5 (nth pv edl)))) 135.0)
+                    (<= 45.0 (abs (ed:sdiff (nth 5 (nth i edl)) (nth 5 (nth nx edl)))) 135.0)
+                    (vl-some '(lambda (b)
+                                (vl-some '(lambda (c) (and (/= (car c) i) (< (cadr c) (- (cadr b) 0.5))))
+                                         (ed:pr edl (car b))))
+                             (ed:pr edl i)))
+             (setq tends (cons i tends)))))
+       (setq i (1+ i)))
+     (foreach i tends
+       (setq edl (mapcar '(lambda (e) (if (= (car e) i)
+                                        (ed:setn e 7 nil)
+                                        (ed:setn e 7 (vl-remove-if '(lambda (p) (= (car p) i)) (nth 7 e)))))
+                         edl)
+             notes (append notes (list (strcat "T-junction: edge " (itoa (1+ i))
+                                               " closes a road arm (the edges either side of it are that arm's two sides), so it is a road end (B28)")))))
 
      ;; ---- 2. labels and split lines ----
      (setq labs (mapcar '(lambda (e) (if (nth 7 e) "side" "variable")) edl))
@@ -452,7 +643,7 @@
      (setq i 0 chg nil used nil)
      (while (< i n)
        (setq f (rem (1+ i) n))
-       (if (and (ed:pr edl i) (ed:pr edl f) (not (ed:samew edl i f csf)))
+       (if (and (ed:pr edl i) (ed:pr edl f) (not (ed:samewAt edl i f csf)))
          (setq chg (cons (nth 2 (nth i edl)) chg)))
        (setq i (1+ i)))
 
@@ -503,7 +694,22 @@
          ;; road end
          (isend
           (cond
-            ((= len 1) (setq labs (ed:setn labs gs "end")))
+            ;; a single end edge: just the end, unless it is a funnel (under 25 deg to the road and longer
+            ;; than the road is wide) closing to a point: then split square across from the last
+            ;; full-width corner and the funnel is Variable (B25, B34: 25407)
+            ((= len 1)
+             (setq labs (ed:setn labs gs "end") be (nth eb edl) ae (nth ea edl) pA (nth 2 be) qB (nth 1 ae) w (cadr isend))
+             (if (and (< (ed:toroad edl gs eb) 25.0)
+                      (> (* (nth 3 (nth gs edl)) (cos (* pi (/ (ed:toroad edl gs eb) 180.0)))) w))
+               (progn
+                 (setq h3 (ed:ray pA (nth 6 be) 0.01 edl) h4 (ed:ray qB (nth 6 ae) 0.01 edl))
+                 (if (and h3 (not (member (cadr h3) (list eb ea)))) (setq h3 nil))
+                 (if (and h4 (not (member (cadr h4) (list eb ea)))) (setq h4 nil))
+                 (cond
+                   ((and h3 (>= (ed:adiff (nth 5 (nth gs edl)) (nth 5 ae)) 135.0))   ; the point is at qB
+                    (setq splits (ed:addsplit splits pA (caddr h3) "end: square across from the last full-width corner (funnel)" pts)))
+                   ((and h4 (>= (ed:adiff (nth 5 be) (nth 5 (nth gs edl))) 135.0))   ; the point is at pA
+                    (setq splits (ed:addsplit splits qB (caddr h4) "end: square across from the last full-width corner (funnel)" pts)))))))
             (T
              ;; end cut corner: the side carried straight on lands on a corner of the end
              (setq be (nth eb edl) ae (nth ea edl) hit nil k 0)
@@ -603,7 +809,7 @@
      (while (< i n)
        (setq f (rem (1+ i) n))
        (if (and (ed:pr edl i) (ed:pr edl f)
-                (not (ed:samew edl i f csf))                   ; no width in common: the width changes here
+                (not (ed:samewAt edl i f csf))                 ; the width right at the corner changes here (B32)
                 (not (member (nth 2 (nth i edl)) used)))       ; not already joined to a Variable run
          (progn
            (setq oe (car (car (ed:pr edl i))) of (car (car (ed:pr edl f))) cc nil)
@@ -615,8 +821,28 @@
                (setq splits (ed:addsplit splits (nth 2 (nth i edl)) (caddr h) "width change at a bend: square across" pts))))))
        (setq i (1+ i)))
 
+     ;; ---- short road from the pad to an existing road (B27) ----
+     ;; Four edges, all with partners: the shape alone has no road end. If an edge lies along the pad
+     ;; (Prop-WS), it and the edge across from it are the two ends (pad and existing road).
+     ;; Width = the end's length, length = the gap between the ends (25220: 25 x 15, 26184: 20 x 10).
+     (setq stub nil stubwd nil)
+     (if (and (null runs) (= n 4))
+       (foreach e edl
+         (if (and (not stub) (ed:pr edl (car e)) (ed:along (nth 1 e) (nth 2 e) "Prop-WS"))
+           (setq stub e))))
+     (if stub
+       (setq o (nth (car (car (ed:pr edl (car stub)))) edl)
+             splits nil
+             labs (mapcar '(lambda (e) (if (or (= (car e) (car stub)) (= (car e) (car o))) "end" "side")) edl)
+             stubwd (rtos (/ (nth 3 stub) csf) 2 2)
+             notes (append notes (list (strcat "Short road: edge " (itoa (1+ (car stub))) " lies along the pad (Prop-WS), so edges "
+                                               (itoa (1+ (car stub))) " and " (itoa (1+ (car o))) " are the road ends (B27)")))))
+
      ;; ---- generated centreline ----
-     (setq gcl (ed:gencl edl runs labs splits n csf ncuts) gxl (cadr gcl) notes (append notes (caddr gcl)) gcl (car gcl))
+     (if stub
+       (setq gcl (list (ed:mid (nth 1 stub) (nth 2 stub)) (ed:mid (nth 1 o) (nth 2 o)))
+             gxl (list (list (nth 1 stub) (nth 2 stub)) (list (nth 1 o) (nth 2 o))))
+       (setq gcl (ed:gencl edl runs labs splits n csf ncuts) gxl (cadr gcl) notes (append notes (caddr gcl)) gcl (car gcl)))
 
      ;; ---- 3. cut the outline into pieces ----
      ;; add the split points to the outline
@@ -672,7 +898,7 @@
      (setq i 0 cols nil)
      (foreach pc pieces
        (setq i (1+ i) pl (mapcar '(lambda (y) (nth y aug)) pc)
-             wd (ed:classify pc aug orig labs csf) a (ed:area pl))
+             wd (if stubwd stubwd (ed:classify pc aug orig labs csf)) a (ed:area pl))
        (if (= wd "Variable")
          (setq col 1)
          (progn
@@ -691,9 +917,9 @@
          (ed:opl y col "AI Test Centreline")
          (ed:partLabel y (strcat "P" (itoa i) "  " (rtos (/ (ed:plLen y pl) csf) 2 2) " m") col))
        (setq res (append res (list (list i wd a len dl))))
-       ;; one row per width; widths within 0.05 m are the same row (e.g. 15.00 and 15.01)
+       ;; one row per width; widths within 0.1 m are the same row (B33)
        (setq x (vl-some '(lambda (r) (if (and (/= wd "Variable") (/= (car r) "Variable")
-                                             (<= (abs (- (distof wd) (distof (car r)))) 0.05)) r)) rows))
+                                             (<= (abs (- (distof wd) (distof (car r)))) 0.1)) r)) rows))
        (if (and (not x) (= wd "Variable")) (setq x (assoc wd rows)))
        (if x
          (setq rows (subst (list (car x) (+ a (cadr x)) (+ len (caddr x))) x rows))
@@ -704,8 +930,8 @@
      ;; ---- report ----
      (setq lines (list
        (strcat "EDGES - " (getvar "DWGNAME") "   scale factor (CSF) used: " (rtos csf 2 6))
-       (strcat "Edges: " (itoa n) (if (> arcs 0) (strcat "   (" (itoa arcs) " arc edges: treated as straight for now)") "")
-               (if (/= n (length raw)) (strcat "   (" (itoa (- (length raw) n)) " repeated points skipped)") ""))
+       (strcat "Edges: " (itoa n) (if (> arcs 0) (strcat "   (" (itoa arcs) " arcs, each followed in short straight pieces)") "")
+               (if (> rep 0) (strcat "   (" (itoa rep) " repeated points skipped)") ""))
        ""
        (strcat (ed:pad "Edge" 6) (ed:pad "Length" 10) (ed:pad "Direction" 15) (ed:pad "Bend" 10)
                (ed:pad "Partner" 9) (ed:pad "Width" 9) "Label")
