@@ -3,7 +3,8 @@
 ;;;   1. finds each edge's partner across the road and the width (yellow lines)
 ;;;   2. gives every edge a label (number colour in the drawing):
 ;;;        side       (magenta) has a partner across the road
-;;;        cut corner (cyan)    at a bend: one edge pointing exactly halfway between its neighbours
+;;;        cut corner (cyan)    at a bend: one edge on its own where the road turns, cutting across
+;;;                             the turn (any size: 10 x 10 or 10 x 15), same width on both sides
 ;;;                             at an end: the side carried straight on lands on a corner of the end;
 ;;;                             the edges outside that line are the cut corner
 ;;;        end        (green)   a run of edges with no partner where the road turns round
@@ -14,16 +15,25 @@
 ;;;   3. draws split lines and the width pieces (layer "AI Test Pieces"):
 ;;;        width change in the middle  -> square across at both ends of the run (snaps to a corner
 ;;;                                       within 0.5 m; if it lands within half the width of a corner
-;;;                                       where the other side changes width, corner to corner)
+;;;                                       where the other side changes width or starts narrowing,
+;;;                                       corner to corner: B23)
 ;;;        width change at a bend      -> corner to corner (only if the two edges share no width:
 ;;;                                       a long edge can be across from both a 20 and a 30)
+;;;        width change at a cut corner -> outer corner to the end of the cut on the wider side:
+;;;                                       the cut corner goes with the narrower road (B26)
 ;;;        end with an edge under 25 deg to the road that runs along it farther than the road is wide
 ;;;                                    -> the road narrows there; that bit is Variable. Cut: corner to
-;;;                                       corner if within 1.5 x width, else the end edge carried across,
+;;;                                       corner (B23) unless a corner is the pointed tip of the road
+;;;                                       (turns back over 135 deg), else the end edge carried across,
 ;;;                                       else square across from the last full-width corner
 ;;;        end edges all cutting across (25 deg or more) -> just the end, no split
 ;;;        each piece: sides running together at one width -> that width, otherwise Variable
-;;;   4. lists everything, with the pieces added up like the Area Required table and a self-check
+;;;   4. generates the centreline (layer "AI Test Centreline", cut per piece, piece colour, length on it):
+;;;      through the middle of every line across
+;;;      the road (split lines, bends, and at a cut corner the lines from the outer corner to both
+;;;      ends of the cut), straight middle to middle, out to the outline at both ends
+;;;   5. lists everything, with the pieces added up like the Area Required table (Length = the
+;;;      generated centreline cut at the split lines) and a self-check
 ;;; Layers "AI Test Edges" and "AI Test Pieces" do not plot. One UNDO removes it all.
 ;;; Report saved to Documents\AreaInfo\<drawing> - EDGES.txt and opened in Notepad.
 
@@ -100,6 +110,24 @@
         (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0)) (setq out (cons (list (car o) gap) out))))))
   (vl-sort out '(lambda (x y) (< (cadr x) (cadr y)))))
 
+;; cut corner size: the cut edge c joins edges d and s; the lines of d and s meet at X (the corner that was cut).
+;; Returns (leg-on-d leg-on-s), or nil when d and s run parallel.
+(defun ed:legs (edl c d s / A B ud us den x)
+  (setq A (nth 1 (nth c edl)) B (nth 2 (nth c edl)))
+  (if (= (rem (1+ c) (length edl)) d) (setq A (nth 2 (nth c edl)) B (nth 1 (nth c edl))))   ; A is the end shared with d
+  (setq ud (nth 4 (nth d edl)) us (nth 4 (nth s edl)) den (ed:crs ud us))
+  (if (> (abs den) 1e-6)
+    (progn
+      (setq x (/ (ed:crs (ed:sub B A) us) den)                  ; X = A + x * ud
+            x (list (+ (car A) (* x (car ud))) (+ (cadr A) (* x (cadr ud)))))
+      (list (distance x A) (distance x B) (distance A B)))))
+(defun ed:round5 (x) (<= (abs (- x (* 5.0 (fix (+ (/ x 5.0) 0.5))))) 0.15))
+(defun ed:bigcut (lg)                                          ; a cut corner: legs 10 m or more (a 5 x 5 taper is not one), whole
+  (and lg (>= (car lg) 9.9) (>= (cadr lg) 9.9)                 ; sizes (multiples of 5 m, as drafters lay them out: 10 x 10,
+       (ed:round5 (car lg)) (ed:round5 (cadr lg))              ; 15 x 15, 20 x 15, 20 x 20), and the cut is the longest side
+       (<= (car lg) (+ (caddr lg) 0.01)) (<= (cadr lg) (+ (caddr lg) 0.01))))
+(defun ed:sz (lg) (strcat (rtos (car lg) 2 1) " x " (rtos (cadr lg) 2 1)))
+
 (defun ed:toroad (edl k r / x)                                 ; angle between edge k and road edge r, 0..90
   (setq x (ed:adiff (nth 5 (nth k edl)) (nth 5 (nth r edl))))
   (if (> x 90.0) (- 180.0 x) x))
@@ -107,6 +135,194 @@
 (defun ed:samew (edl i j csf)                                  ; do edges i and j share a width (any partner, within 0.05)?
   (vl-some '(lambda (x) (vl-some '(lambda (y) (<= (abs (- (/ (cadr x) csf) (/ (cadr y) csf))) 0.05)) (ed:pr edl j)))
            (ed:pr edl i)))
+
+(defun ed:between (a p q / t1 t2)                              ; does direction a lie inside the turn from p to q?
+  (setq t1 (ed:sdiff p a) t2 (ed:sdiff a q))
+  (and (> (* t1 t2) 0.0) (> (abs t1) 1.0) (> (abs t2) 1.0)))
+
+;; ---------- centreline length ----------
+(defun ed:inside (p pl / n i a b c)                            ; is point p inside the closed list of points pl?
+  (setq n (length pl) i 0)
+  (while (< i n)
+    (setq a (nth i pl) b (nth (rem (1+ i) n) pl))
+    (if (and (/= (> (cadr a) (cadr p)) (> (cadr b) (cadr p)))
+             (< (car p) (+ (car a) (/ (* (- (cadr p) (cadr a)) (- (car b) (car a))) (- (cadr b) (cadr a))))))
+      (setq c (not c)))
+    (setq i (1+ i)))
+  c)
+
+(defun ed:clipLen (a b pl / tot x)                               ; length of line a-b inside the closed list pl
+  (setq tot 0.0)
+  (foreach x (ed:segIn a b pl) (setq tot (+ tot (* (- (cadr x) (car x)) (distance a b)))))
+  tot)
+
+(defun ed:segIn (a b pl / d n i c e w den tt s ts out m)       ; parts of line a-b inside pl, as ((t0 t1) ...) with 0..1 along it
+  (setq d (ed:sub b a) n (length pl) i 0 ts (list 0.0 1.0))
+  (while (< i n)
+    (setq c (nth i pl) e (ed:sub (nth (rem (1+ i) n) pl) c) den (ed:crs d e))
+    (if (> (abs den) 1e-12)
+      (progn
+        (setq w (ed:sub c a) tt (/ (ed:crs w e) den) s (/ (ed:crs w d) den))
+        (if (and (> tt 0.0) (< tt 1.0) (>= s 0.0) (<= s 1.0)) (setq ts (cons tt ts)))))
+    (setq i (1+ i)))
+  (setq ts (vl-sort ts '<))
+  (while (cdr ts)
+    (setq m (/ (+ (car ts) (cadr ts)) 2.0))
+    (if (and (> (- (cadr ts) (car ts)) 1e-9) (ed:inside (list (+ (car a) (* m (car d))) (+ (cadr a) (* m (cadr d)))) pl))
+      (setq out (cons (list (car ts) (cadr ts)) out)))
+    (setq ts (cdr ts)))
+  (reverse out))
+
+(defun ed:at (a b u) (list (+ (car a) (* u (- (car b) (car a)))) (+ (cadr a) (* u (- (cadr b) (cadr a))))))
+
+(defun ed:clipParts (cl pl / parts cur p0 p1 x)                  ; the pieces of open line cl inside pl: list of point lists
+  (while (cdr cl)
+    (foreach x (ed:segIn (car cl) (cadr cl) pl)
+      (setq p0 (ed:at (car cl) (cadr cl) (car x)) p1 (ed:at (car cl) (cadr cl) (cadr x)))
+      (if (and cur (< (distance (last cur) p0) 1e-6))
+        (setq cur (append cur (list p1)))
+        (progn (if cur (setq parts (cons cur parts))) (setq cur (list p0 p1)))))
+    (setq cl (cdr cl)))
+  (if cur (setq parts (cons cur parts)))
+  (reverse parts))
+
+(defun ed:partLabel (pts txt col / tot half acc a b L p r)     ; write txt along the part, at its middle, beside the line
+  (setq tot 0.0 a pts)
+  (while (cdr a) (setq tot (+ tot (distance (car a) (cadr a))) a (cdr a)))
+  (setq half (/ tot 2.0) acc 0.0)
+  (while (and (cdr pts) (not p))
+    (setq a (car pts) b (cadr pts) L (distance a b))
+    (if (and (> L 0.0) (>= (+ acc L) half))
+      (setq p (ed:at a b (/ (- half acc) L)) r (angle a b))
+      (setq acc (+ acc L) pts (cdr pts))))
+  (if p
+    (progn
+      (if (and (> r (/ pi 2.0)) (<= r (* 1.5 pi))) (setq r (+ r pi)))      ; keep it readable
+      (setq p (polar p (+ r (/ pi 2.0)) 1.5))
+      (entmake (list '(0 . "TEXT") '(8 . "AI Test Centreline") (cons 10 p) (cons 11 p) '(40 . 2.0)
+                     (cons 1 txt) (cons 50 r) '(72 . 1) '(73 . 1) (cons 62 col))))))
+
+(defun ed:clsegs ( / ss i e v p q out arcs)                    ; straight pieces of the centreline (model space)
+  (setq arcs 0)
+  (if (setq ss (ssget "X" '((0 . "LINE,LWPOLYLINE") (8 . "Areas Linework-Text and Centreline") (410 . "Model"))))
+    (repeat (setq i (sslength ss))
+      (setq e (entget (ssname ss (setq i (1- i)))))
+      (if (= (cdr (assoc 0 e)) "LINE")
+        (setq out (cons (list (list (cadr (assoc 10 e)) (caddr (assoc 10 e))) (list (cadr (assoc 11 e)) (caddr (assoc 11 e)))) out))
+        (progn
+          (setq v nil)
+          (foreach g e
+            (cond ((= (car g) 10) (setq v (cons (list (cadr g) (caddr g)) v)))
+                  ((and (= (car g) 42) (/= (cdr g) 0.0)) (setq arcs (1+ arcs)))))
+          (setq v (reverse v))
+          (if (= 1 (logand 1 (cdr (assoc 70 e)))) (setq v (append v (list (car v)))))
+          (while (cdr v) (setq out (cons (list (car v) (cadr v)) out) v (cdr v)))))))
+  (list out arcs))
+
+(defun ed:xy (p) (strcat (rtos (car p) 2 2) "," (rtos (cadr p) 2 2)))
+(defun ed:geom (pieces aug res cls csf gcl / fh)                   ; test bench only: pieces and centreline for a picture
+  (if (setq fh (open (strcat (getenv "USERPROFILE") "\\Documents\\AreaInfo\\" (vl-filename-base (getvar "DWGNAME")) " - EDGES geom.txt") "w"))
+    (progn
+      (mapcar '(lambda (pc r) (write-line (strcat "P|" (itoa (car r)) "|" (cadr r) "|" (rtos (/ (caddr r) 10000.0 csf csf) 2 4) "|"
+                                                   (rtos (cadddr r) 2 2) "|"
+                                                   (apply 'strcat (mapcar '(lambda (y) (strcat (ed:xy (nth y aug)) " ")) pc))) fh))
+              pieces res)
+      (foreach s cls (write-line (strcat "C|" (ed:xy (car s)) " " (ed:xy (cadr s))) fh))
+      (if gcl (write-line (strcat "G|" (apply 'strcat (mapcar '(lambda (y) (strcat (ed:xy y) " ")) gcl))) fh))
+      (close fh))))
+
+;; ---------- generated centreline ----------
+;; Rule (Talha's drawing): the centreline goes through the middle of every line across the road:
+;; split lines, bend lines (inner corner to outer corner), and at a cut corner the two lines from the
+;; outer corner to the two ends of the cut. Straight from middle to middle (also through Variable
+;; pieces), and out to the outline at both road ends.
+(defun ed:mid (a b) (list (/ (+ (car a) (car b)) 2.0) (/ (+ (cadr a) (cadr b)) 2.0)))
+(defun ed:unit (a b / L) (setq L (distance a b)) (list (/ (- (car b) (car a)) L) (/ (- (cadr b) (cadr a)) L)))
+
+(defun ed:outer (edl eb ea n)                                  ; corner on the other side, across from a lone edge between eb and ea
+  (vl-some '(lambda (x) (vl-some '(lambda (y) (if (= (rem (1+ (car y)) n) (car x)) (nth 1 (nth (car x) edl))))
+                                 (ed:pr edl ea)))
+           (ed:pr edl eb)))
+
+(defun ed:pos (p edl cum / out tt)                             ; how far round the outline p sits (nil if not on it)
+  (foreach e edl
+    (if (not out)
+      (progn
+        (setq tt (ed:dot (nth 4 e) (ed:sub p (nth 1 e))))
+        (if (and (>= tt -0.02) (<= tt (+ (nth 3 e) 0.02)) (< (abs (ed:crs (nth 4 e) (ed:sub p (nth 1 e)))) 0.02))
+          (setq out (+ (nth (car e) cum) (max 0.0 tt)))))))
+  out)
+
+;; returns (points cross-lines notes)
+(defun ed:gencl (edl runs labs splits n csf ncuts / cum s per ends xl i f v hit x y c r1 r2 sL0 sR0 span fw ky ms out nts m h e p sp r)
+  (setq s 0.0)
+  (foreach e edl (setq cum (append cum (list s)) s (+ s (nth 3 e))))
+  (setq per s)
+  (defun fw (a b) (rem (+ (- b a) per per) per))                       ; distance going forward round the outline from a to b
+  (setq ends (vl-remove-if-not '(lambda (r) (or (ed:isPr edl (caddr r) (cadddr r)) (ed:isPr edl (cadddr r) (caddr r)))) runs))
+  (if (/= (length ends) 2)
+    (list nil nil (list (strcat "CHECK: generated centreline needs two road ends, found " (itoa (length ends)))))
+    (progn
+      ;; lines across the road
+      (foreach r ends (setq xl (cons (list (nth 2 (nth (caddr r) edl)) (nth 1 (nth (cadddr r) edl))) xl)))   ; the two ends
+      (foreach sp splits (setq xl (cons (list (car sp) (cadr sp)) xl)))                                    ; split lines
+      (setq i 0)
+      (while (< i n)                                             ; bends: inner corner to outer corner
+        (setq f (rem (1+ i) n) v (nth 2 (nth i edl)))
+        (if (and (ed:pr edl i) (ed:pr edl f) (ed:samew edl i f csf)
+                 (>= (ed:adiff (nth 5 (nth i edl)) (nth 5 (nth f edl))) 0.5))
+          (progn
+            (setq hit nil)
+            (foreach x (ed:pr edl i)
+              (foreach y (ed:pr edl f)
+                (cond (hit nil)
+                      ((= (rem (1+ (car y)) n) (car x)) (setq hit T xl (cons (list v (nth 1 (nth (car x) edl))) xl)))
+                      ((and (= (rem (+ (car y) 2) n) (car x)) (= (nth (rem (1+ (car y)) n) labs) "cut corner")) (setq hit T))
+                      ((= (car y) (car x)) (setq hit T))          ; the other side runs straight on here
+                      ;; across from a Variable bit (the other side widens there): its split lines cover it
+                      ((vl-every '(lambda (k) (= (nth k labs) "variable"))
+                                 (mapcar '(lambda (k) (rem (+ (car y) 1 k) n)) (ed:range (rem (+ (- (car x) (car y) 1) n) n))))
+                       (setq hit T)))))
+            (if (not hit) (setq nts (cons (strcat "CHECK: generated centreline: no corner across from the bend after edge " (itoa (1+ i))) nts)))))
+        (setq i (1+ i)))
+      (foreach r runs                                            ; cut corner at a bend: outer corner to both ends of the cut
+        (if (and (= (car r) (cadr r)) (= (nth (car r) labs) "cut corner")
+                 (setq c (ed:outer edl (caddr r) (cadddr r) n)))
+          (setq xl (cons (list c (nth 1 (nth (car r) edl))) (cons (list c (nth 2 (nth (car r) edl))) xl)))))
+      ;; cut corner where the road narrows: from the point across to both ends of the cut
+      (foreach x ncuts (setq xl (cons (list (car x) (cadr x)) (cons (list (car x) (caddr x)) xl))))
+      ;; put them in order along the road: distance from end 1 along one side plus along the other side
+      (setq r1 (car ends) r2 (cadr ends)
+            sL0 (nth (cadddr r1) cum)
+            sR0 (+ (nth (caddr r1) cum) (nth 3 (nth (caddr r1) edl)))
+            span (fw sL0 (+ (nth (caddr r2) cum) (nth 3 (nth (caddr r2) edl)))))
+      (foreach x xl
+        (setq ky 0.0)
+        (foreach p (list (car x) (cadr x))
+          (if (setq s (ed:pos p edl cum))
+            (setq ky (+ ky (if (<= (fw sL0 s) (+ span 0.01)) (fw sL0 s) (fw s sR0))))))
+        (setq ms (cons (list ky (ed:mid (car x) (cadr x))) ms)))
+      (foreach x (vl-sort ms '(lambda (a b) (< (car a) (car b))))
+        (if (not (vl-some '(lambda (q) (< (distance q (cadr x)) 0.05)) out)) (setq out (cons (cadr x) out))))
+      (setq out (reverse out))
+      ;; out to the outline at an end made of more than one edge (cut corners, rounded or narrowing end)
+      (if (and (cdr out) (/= (car r1) (cadr r1)))
+        (if (setq h (ed:ray (car out) (ed:unit (cadr out) (car out)) 0.01 edl)) (setq out (cons (caddr h) out))))
+      (if (and (cdr out) (/= (car r2) (cadr r2)))
+        (progn
+          (setq m (reverse out))
+          (if (setq h (ed:ray (car m) (ed:unit (cadr m) (car m)) 0.01 edl)) (setq out (append out (list (caddr h)))))))
+      (list out xl (reverse nts)))))
+
+(defun ed:opl (pl col lay)                                     ; open polyline
+  (entmake (append (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") (cons 8 lay) (cons 62 col)
+                         '(100 . "AcDbPolyline") (cons 90 (length pl)) '(70 . 0))
+                   (mapcar '(lambda (p) (cons 10 p)) pl))))
+
+(defun ed:plLen (cl pl / t2)                                   ; length of the open line cl inside the closed list pl
+  (setq t2 0.0)
+  (while (cdr cl) (setq t2 (+ t2 (ed:clipLen (car cl) (cadr cl) pl)) cl (cdr cl)))
+  t2)
 
 (defun ed:pr (edl i) (nth 7 (nth i edl)))                      ; partners of edge i
 (defun ed:isPr (edl i j) (assoc j (ed:pr edl i)))              ; is j a partner of i: (j gap) or nil
@@ -179,12 +395,14 @@
 ;; ---------- the command ----------
 (defun c:EDGES ( / sel ed raw pts arcs n i j k p q e o csf sgn edl doc labs p0 gs ge runs r len ids
                    eb ea pv nx off isend be ae hit cut endi pA qB w h1 h2 splits notes f oe of cc h
-                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4)
+                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4 mids cands own cls clarcs tH tA tL hh aa ll gcl gxl dl y ncuts cutsz lg)
   (setq sel (entsel "\nPick the Prop-AR outline (polyline): "))
   (cond
     ((null sel) (princ "\nNothing picked."))
     ((/= (cdr (assoc 0 (setq ed (entget (car sel))))) "LWPOLYLINE")
      (princ "\nThat is not a polyline."))
+    ((< (length (vl-remove-if-not '(lambda (g) (= (car g) 10)) ed)) 3)
+     (princ "\nThat polyline has fewer than 3 corners: nothing to split."))
     (T
      ;; corners of the polyline, without repeated points
      (setq raw '() arcs 0)
@@ -243,12 +461,45 @@
              len (1+ (rem (+ (- ge gs) n) n)) ids '() k 0)
        (while (< k len) (setq ids (append ids (list (rem (+ gs k) n))) k (1+ k)))
        (setq isend (cond ((ed:isPr edl eb ea)) ((ed:isPr edl ea eb))))   ; (partner gap) or nil
-       (setq pv (nth eb edl) nx (nth ea edl)
-             off (ed:adiff (nth 5 (nth gs edl)) (+ (nth 5 pv) (/ (ed:sdiff (nth 5 pv) (nth 5 nx)) 2.0))))
+       (setq pv (nth eb edl) nx (nth ea edl))
        (cond
-         ;; cut corner at a bend: one edge, exactly halfway between its neighbours
-         ((and (= len 1) (< off 1.0) (not isend))
+         ;; cut corner at a bend: one edge on its own where the road turns (5 deg or more), pointing
+         ;; inside the turn (halfway for 10 x 10, not for 10 x 15), same width before and after
+         ((and (= len 1) (not isend)
+               (>= (abs (ed:sdiff (nth 5 pv) (nth 5 nx))) 5.0)
+               (ed:between (nth 5 (nth gs edl)) (nth 5 pv) (nth 5 nx))
+               (ed:samew edl eb ea csf))
           (setq labs (ed:setn labs gs "cut corner")))
+         ;; cut corner at a bend where the width changes (B26): it goes with the narrower road.
+         ;; Split from the outer corner to the end of the cut on the wider road's side.
+         ((and (= len 1) (not isend)
+               (>= (abs (ed:sdiff (nth 5 pv) (nth 5 nx))) 5.0)
+               (ed:between (nth 5 (nth gs edl)) (nth 5 pv) (nth 5 nx))
+               (setq cc (ed:outer edl eb ea n)))
+          (setq labs (ed:setn labs gs "cut corner") used (cons cc used)
+                splits (ed:addsplit splits cc (if (> (ed:gap edl eb) (ed:gap edl ea)) (nth 1 (nth gs edl)) (nth 2 (nth gs edl)))
+                                    "width change at a cut corner: outer corner to the cut (goes with the narrower road)" pts)))
+         ;; cut corner where the road narrows without turning (26070: 10 x 10, 20 -> 10): the edges before
+         ;; and after run the same way; the cut is 10 m or more along AND across (a 5 x 5 taper stays
+         ;; Variable, B25). It goes with the narrower road (B26): split from the wide end of the cut to the
+         ;; point straight across from its narrow end.
+         ((and (= len 1) (not isend)
+               (< (ed:adiff (nth 5 pv) (nth 5 nx)) 0.5)
+               (not (ed:samew edl eb ea csf))
+               (setq x (ed:sub (nth 2 (nth gs edl)) (nth 1 (nth gs edl))))
+               (ed:bigcut (setq lg (list (abs (ed:dot x (nth 4 pv))) (abs (ed:crs x (nth 4 pv))) (distance (nth 1 (nth gs edl)) (nth 2 (nth gs edl)))))))
+          (setq labs (ed:setn labs gs "cut corner") cutsz (cons (cons gs (ed:sz lg)) cutsz))
+          (if (> (ed:gap edl eb) (ed:gap edl ea))
+            (setq pA (nth 1 (nth gs edl)) qB (nth 2 (nth gs edl)) h (ed:ray qB (nth 6 nx) 0.01 edl))
+            (setq pA (nth 2 (nth gs edl)) qB (nth 1 (nth gs edl)) h (ed:ray qB (nth 6 pv) 0.01 edl)))
+          (if h
+            (setq splits (ed:addsplit splits pA (caddr h) "width change at a cut corner: wide end of the cut to straight across from its narrow end (goes with the narrower road)" pts)
+                  ncuts (cons (list (caddr h) pA qB) ncuts))
+            (setq notes (append notes (list (strcat "CHECK: nothing straight across from the cut corner at edge " (itoa (1+ gs))))))))
+         ;; any other edge on its own that cuts off a corner of 10 m or more (25305: 10 x 10 sticking out
+         ;; where the road meets the old road): a cut corner, it goes with the piece it is in
+         ((and (= len 1) (not isend) (ed:bigcut (setq lg (ed:legs edl gs eb ea))))
+          (setq labs (ed:setn labs gs "cut corner") cutsz (cons (cons gs (ed:sz lg)) cutsz)))
          ;; road end
          (isend
           (cond
@@ -272,6 +523,15 @@
                      (setq hit k)
                      (setq k (1- k))))
                  (if hit (setq cut (ed:drop ids hit) endi (ed:take ids hit)))))
+             ;; end cut corner that sticks out (25305 10 x 10, 25420 20 x 15): the edge next to a side
+             ;; cuts off a triangle with legs of 10 m or more against the end edge beside it
+             (if (not hit)
+               (progn
+                 (setq cut nil)
+                 (if (ed:bigcut (setq lg (ed:legs edl ge (nth (- len 2) ids) ea))) (setq cut (list ge) cutsz (cons (cons ge (ed:sz lg)) cutsz)))
+                 (if (and (not (and cut (= len 2))) (ed:bigcut (setq lg (ed:legs edl gs (cadr ids) eb))))
+                   (setq cut (cons gs cut) cutsz (cons (cons gs (ed:sz lg)) cutsz)))
+                 (if cut (setq hit T endi (vl-remove-if '(lambda (y) (member y cut)) ids)))))
              (if hit
                (progn
                  (foreach x cut (setq labs (ed:setn labs x "cut corner")))
@@ -285,7 +545,10 @@
                    ((not (vl-some '(lambda (y) (and (< (ed:toroad edl y eb) 25.0)
                                                     (> (* (nth 3 (nth y edl)) (cos (* pi (/ (ed:toroad edl y eb) 180.0)))) w)))
                                    ids)) nil)
-                   ((<= (distance pA qB) (* 1.5 w))
+                   ;; standard (B23): corner to corner between the last corners of the two sides,
+                   ;; unless one of them is the pointed tip of the road (outline turns back over 135 deg)
+                   ((and (< (ed:adiff (nth 5 be) (nth 5 (nth gs edl))) 135.0)
+                         (< (ed:adiff (nth 5 (nth ge edl)) (nth 5 ae)) 135.0))
                     (setq splits (ed:addsplit splits pA qB "end: corner to corner" pts)))
                    ((and (setq h1 (ed:ray qB (list (- (car (nth 4 (nth ge edl)))) (- (cadr (nth 4 (nth ge edl)))))
                                           (+ (nth 3 (nth ge edl)) 0.01) edl))
@@ -309,19 +572,31 @@
           ;; a run square across the road (80 deg or more) is a step: no length along the road
           (if (vl-every '(lambda (y) (>= (ed:toroad edl y eb) 80.0)) ids)
             (foreach y ids (setq labs (ed:setn labs y "step"))))
-          (foreach x (list (list (nth 2 (nth eb edl)) (nth eb edl)) (list (nth 1 (nth ea edl)) (nth ea edl)))
-            (if (setq h (ed:ray (car x) (nth 6 (cadr x)) 0.01 edl))
-              (progn
-                ;; the other side changes width near where the line lands: go corner to corner
-                (setq cc nil w (* 0.5 (car h)))
-                (foreach y chg
-                  (if (and (not (equal y (car x) 0.01)) (<= (distance y (caddr h)) w))
-                    (setq cc y w (distance y (caddr h)))))
-                (if cc
-                  (setq splits (ed:addsplit splits (car x) cc "width change: corner to corner (the other side changes width here)" pts)
-                        used (cons cc used))
-                  (setq splits (ed:addsplit splits (car x) (caddr h) "width change: square across" pts))))
-              (setq notes (append notes (list (strcat "CHECK: nothing straight across from edge " (itoa (1+ (car (cadr x)))))))))))))
+          ;; split after all runs are known (needs the corners of the other runs)
+          (setq mids (cons (list eb ea ids) mids)))))
+
+     ;; width change in the middle: from the full-width corner at each end of the run, straight across.
+     ;; If a corner of the other side is within half the width of where that line lands (where its
+     ;; width changes at a bend, or where it starts narrowing), go corner to corner to it (B23).
+     (setq cands chg)
+     (foreach r mids
+       (foreach y (caddr r)
+         (setq cands (cons (nth 1 (nth y edl)) (cons (nth 2 (nth y edl)) cands)))))
+     (foreach r mids
+       (setq eb (car r) ea (cadr r) ids (caddr r)
+             own (cons (nth 2 (nth (last ids) edl)) (mapcar '(lambda (y) (nth 1 (nth y edl))) ids)))
+       (foreach x (list (list (nth 2 (nth eb edl)) (nth eb edl)) (list (nth 1 (nth ea edl)) (nth ea edl)))
+         (if (setq h (ed:ray (car x) (nth 6 (cadr x)) 0.01 edl))
+           (progn
+             (setq cc nil w (* 0.5 (car h)))
+             (foreach y cands
+               (if (and (not (vl-some '(lambda (o) (equal y o 0.01)) own)) (<= (distance y (caddr h)) w))
+                 (setq cc y w (distance y (caddr h)))))
+             (if cc
+               (setq splits (ed:addsplit splits (car x) cc "width change: corner to corner (the other side changes width here)" pts)
+                     used (cons cc used))
+               (setq splits (ed:addsplit splits (car x) (caddr h) "width change: square across" pts))))
+           (setq notes (append notes (list (strcat "CHECK: nothing straight across from edge " (itoa (1+ (car (cadr x)))))))))))
 
      ;; width change at a bend between two edges that both have partners: corner to corner
      (setq i 0)
@@ -339,6 +614,9 @@
              (if (setq h (ed:ray (nth 2 (nth i edl)) (nth 6 (nth i edl)) 0.01 edl))
                (setq splits (ed:addsplit splits (nth 2 (nth i edl)) (caddr h) "width change at a bend: square across" pts))))))
        (setq i (1+ i)))
+
+     ;; ---- generated centreline ----
+     (setq gcl (ed:gencl edl runs labs splits n csf ncuts) gxl (cadr gcl) notes (append notes (caddr gcl)) gcl (car gcl))
 
      ;; ---- 3. cut the outline into pieces ----
      ;; add the split points to the outline
@@ -385,7 +663,12 @@
        (setq col (cdr (assoc (nth (car e) labs) '(("side" . 6) ("cut corner" . 4) ("end" . 3) ("step" . 5) ("variable" . 7)))))
        (ed:text (list (+ (car pA) (* 3.0 (car (nth 6 e)))) (+ (cadr pA) (* 3.0 (cadr (nth 6 e)))))
                 (itoa (1+ (car e))) 2.0 col "AI Test Edges"))
+     ;; the lines across the road the centreline goes through the middle of (grey);
+     ;; the centreline itself is drawn per piece below
+     (ed:layer "AI Test Centreline" 7)
+     (foreach x gxl (entmake (list '(0 . "LINE") '(8 . "AI Test Centreline") (cons 10 (car x)) (cons 11 (cadr x)) '(62 . 8))))
      ;; pieces
+     (setq cls (ed:clsegs) clarcs (cadr cls) cls (car cls))
      (setq i 0 cols nil)
      (foreach pc pieces
        (setq i (1+ i) pl (mapcar '(lambda (y) (nth y aug)) pc)
@@ -400,10 +683,22 @@
        (setq pA (ed:centre pl))
        (ed:text pA (strcat "P" (itoa i) "  " wd) 3.0 col "AI Test Pieces")
        (ed:text (list (car pA) (- (cadr pA) 4.0)) (strcat (rtos (/ a 10000.0 csf csf) 2 4) " ha") 2.5 col "AI Test Pieces")
-       (setq res (append res (list (list i wd a))))
-       (if (assoc wd rows)
-         (setq rows (subst (cons wd (+ a (cdr (assoc wd rows)))) (assoc wd rows) rows))
-         (setq rows (append rows (list (cons wd a))))))
+       ;; length: the generated centreline inside this piece (ground m); dl = the drafter's, if drawn
+       (setq dl (/ (apply '+ (mapcar '(lambda (s) (ed:clipLen (car s) (cadr s) pl)) cls)) csf)
+             len (/ (ed:plLen gcl pl) csf))
+       ;; the centreline cut at this piece's split lines, in the piece's colour, with its length
+       (foreach y (ed:clipParts gcl pl)
+         (ed:opl y col "AI Test Centreline")
+         (ed:partLabel y (strcat "P" (itoa i) "  " (rtos (/ (ed:plLen y pl) csf) 2 2) " m") col))
+       (setq res (append res (list (list i wd a len dl))))
+       ;; one row per width; widths within 0.05 m are the same row (e.g. 15.00 and 15.01)
+       (setq x (vl-some '(lambda (r) (if (and (/= wd "Variable") (/= (car r) "Variable")
+                                             (<= (abs (- (distof wd) (distof (car r)))) 0.05)) r)) rows))
+       (if (and (not x) (= wd "Variable")) (setq x (assoc wd rows)))
+       (if x
+         (setq rows (subst (list (car x) (+ a (cadr x)) (+ len (caddr x))) x rows))
+         (setq rows (append rows (list (list wd a len))))))
+     (if *ED-GEOM* (ed:geom pieces aug res cls csf gcl))
      (vla-EndUndoMark doc)
 
      ;; ---- report ----
@@ -425,7 +720,8 @@
                  (ed:pad (strcat (rtos (ed:adiff (nth 5 pv) (nth 5 e)) 2 1) " deg") 10)
                  (ed:pad (if (nth 7 e) (itoa (1+ (car (car (nth 7 e))))) "-") 9)
                  (ed:pad (if (nth 7 e) (rtos (/ (ed:gap edl (car e)) csf) 2 2) "-") 9)
-                 (nth (car e) labs))))))
+                 (nth (car e) labs)
+                 (if (assoc (car e) cutsz) (strcat " (" (cdr (assoc (car e) cutsz)) ")") ""))))))
 
      (setq lines (append lines (list "" "Split lines:")))
      (if (null splits) (setq lines (append lines (list "  none (one piece)"))))
@@ -435,14 +731,26 @@
      (setq lines (append lines (list "" "Pieces (layer \"AI Test Pieces\"):")))
      (foreach x res
        (setq lines (append lines (list (strcat "  P" (ed:pad (itoa (car x)) 5) (ed:pad (cadr x) 11)
-                                                (rtos (/ (caddr x) 10000.0 csf csf) 2 4) " ha")))))
+                                                (ed:pad (strcat (rtos (/ (caddr x) 10000.0 csf csf) 2 4) " ha") 13)
+                                                (ed:pad (strcat (rtos (cadddr x) 2 2) " m centreline") 22)
+                                                (if cls (strcat "(drafter's: " (rtos (nth 4 x) 2 2) " m)") ""))))))
 
-     (setq lines (append lines (list "" "Added up like the Area Required table:")))
+     ;; like AREAINFO (B4): ha to 0.001, acres = ha x 2.4710538 to 0.01, length rounded up to the metre
+     (setq lines (append lines (list "" "AREA REQUIRED (access road only)      Hectares    Acres  Length")))
+     (setq tH 0.0 tA 0.0 tL 0)
      (foreach x (vl-sort rows '(lambda (y1 y2) (cond ((= (car y1) "Variable") nil) ((= (car y2) "Variable") T)
                                                        (T (< (distof (car y1)) (distof (car y2)))))))
+       (setq hh (/ (cadr x) 10000.0 csf csf)
+             aa (/ (fix (+ (* hh 2.4710538146717 100.0) 0.5)) 100.0)
+             ll (fix (+ (caddr x) 0.999999))
+             tH (+ tH hh) tA (+ tA aa) tL (+ tL ll))
        (setq lines (append lines (list (strcat "  " (ed:pad (if (= (car x) "Variable") "Variable Width Access Road"
-                                                                (strcat (car x) " Access Road")) 30)
-                                                (rtos (/ (cdr x) 10000.0 csf csf) 2 3) " ha")))))
+                                                                (strcat (car x) " Access Road")) 34)
+                                                (ed:pad (rtos hh 2 3) 12) (ed:pad (rtos aa 2 2) 9) (itoa ll))))))
+     (setq lines (append lines (list (strcat "  " (ed:pad "Total" 34) (ed:pad (rtos tH 2 3) 12) (ed:pad (rtos tA 2 2) 9) (itoa tL)))))
+     (setq lines (append lines (list "  Length = the generated centreline (layer \"AI Test Centreline\"), not the drafter's.")))
+     (if (> clarcs 0)
+       (setq notes (append notes (list (strcat (itoa clarcs) " arc(s) in the centreline: measured as straight lines for now.")))))
      (setq a (apply '+ (mapcar 'caddr res)) b (ed:area pts))
      (setq lines (append lines (list ""
        (strcat "Self-check: pieces add up to " (rtos (/ a 10000.0 csf csf) 2 4) " ha, outline is "
