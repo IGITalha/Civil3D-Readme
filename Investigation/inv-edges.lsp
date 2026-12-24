@@ -1,6 +1,8 @@
 ;;; EDGES - investigation only (does not change the polyline)
 ;;; Pick a closed polyline (the Prop-AR outline). It:
 ;;;   1. finds each edge's partner across the road and the width (yellow lines)
+;;;      (width measured in the middle of where the two edges sit side by side; near a whole 5 m but
+;;;       more than 0.1 m off -> CHECK note: B35)
 ;;;      (an arc edge is followed in short straight pieces of 0.4 deg or less: B29)
 ;;;   2. gives every edge a label (number colour in the drawing):
 ;;;        side       (magenta) has a partner across the road
@@ -19,7 +21,8 @@
 ;;;                                       where the other side changes width or starts narrowing,
 ;;;                                       corner to corner: B23)
 ;;;        width change at a bend      -> corner to corner, if the widths right at the corner differ
-;;;                                       (a long edge can be across from both a 20 and a 30: B32)
+;;;                                       (a long edge can be across from both a 20 and a 30: B32);
+;;;                                       one line per corner, so no sliver is left (B36)
 ;;;        width change at a cut corner -> outer corner to the end of the cut on the wider side:
 ;;;                                       the cut corner goes with the narrower road (B26)
 ;;;        end with an edge under 25 deg to the road that runs along it farther than the road is wide
@@ -109,6 +112,8 @@
     (setq i (1+ i)))
   (reverse out))
 
+(defun ed:at2 (p u d) (list (+ (car p) (* d (car u))) (+ (cadr p) (* d (cadr u)))))   ; d along direction u from p
+
 (defun ed:partners (e edl / o ta tb ov gap out)                ; edges on the other side running side by side
   (foreach o edl
     (if (and (/= (car o) (car e)) (< (ed:adiff (nth 5 e) (+ (nth 5 o) 180.0)) 0.5))   ; points the opposite way
@@ -116,7 +121,10 @@
         (setq ta (ed:dot (nth 4 e) (ed:sub (nth 1 o) (nth 1 e)))
               tb (ed:dot (nth 4 e) (ed:sub (nth 2 o) (nth 1 e)))
               ov (- (min (nth 3 e) (max ta tb)) (max 0.0 (min ta tb)))            ; how much they sit side by side
-              gap (abs (ed:crs (nth 4 e) (ed:sub (nth 1 o) (nth 1 e)))))           ; straight across
+              ;; straight across, measured in the middle of where they sit side by side (two edges a
+              ;; little off parallel give a different width at each end: B35, 25154 19.84 / 20.00)
+              gap (abs (ed:crs (nth 4 o) (ed:sub (ed:at2 (nth 1 e) (nth 4 e) (* 0.5 (+ (max 0.0 (min ta tb)) (min (nth 3 e) (max ta tb)))))
+                                                 (nth 1 o)))))
         (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0)) (setq out (cons (list (car o) gap) out))))))
   (vl-sort out '(lambda (x y) (< (cadr x) (cadr y)))))
 
@@ -515,7 +523,8 @@
           (setq ta (ed:dot (nth 3 e) (ed:sub (car o) (car e)))
                 tb (ed:dot (nth 3 e) (ed:sub (cadr o) (car e)))
                 ov (- (min (nth 2 e) (max ta tb)) (max 0.0 (min ta tb)))
-                gap (abs (ed:crs (nth 3 e) (ed:sub (car o) (car e)))))
+                gap (abs (ed:crs (nth 3 o) (ed:sub (ed:at2 (car e) (nth 3 e) (* 0.5 (+ (max 0.0 (min ta tb)) (min (nth 2 e) (max ta tb)))))
+                                                   (car o)))))      ; middle of the overlap (B35)
           (if (and (> ov 1.0) (>= gap 2.0) (<= gap 60.0) (or (null g) (< gap g))) (setq g gap)))))
     (cond (g (setq ws (cons (/ g csf) ws)))
           ((member (nth (nth 5 e) labs) '("cut corner" "end" "step")))
@@ -534,7 +543,7 @@
 ;; ---------- the command ----------
 (defun c:EDGES ( / sel ed raw pts arcs n i j k p q e o csf sgn edl doc labs p0 gs ge runs r len ids
                    eb ea pv nx off isend be ae hit cut endi pA qB w h1 h2 splits notes f oe of cc h
-                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4 mids cands own cls clarcs tH tA tL hh aa ll gcl gxl dl y ncuts cutsz lg stub stubwd tends blg rep src)
+                   aug orig on tt m pieces a b pc ia ib s1 s2 res pl wd cols col rows lines dir fn fh x g chg used h3 h4 mids cands own cls clarcs tH tA tL hh aa ll gcl gxl dl y ncuts cutsz lg stub stubwd tends blg rep src sq c2c)
   (setq sel (entsel "\nPick the Prop-AR outline (polyline): "))
   (cond
     ((null sel) (princ "\nNothing picked."))
@@ -623,6 +632,18 @@
                          edl)
              notes (append notes (list (strcat "T-junction: edge " (itoa (1+ i))
                                                " closes a road arm (the edges either side of it are that arm's two sides), so it is a road end (B28)")))))
+
+     ;; a width close to a whole 5 m (10, 15, 20 ...) but more than 0.1 m off it is probably a drawing slip:
+     ;; say so (the piece stays Variable until the drawing is fixed: B35, 25154 19.54)
+     (foreach e edl
+       (foreach x (nth 7 e)
+         (if (< (car e) (car x))
+           (progn
+             (setq w (/ (cadr x) csf) y (* 5.0 (fix (+ (/ w 5.0) 0.5))))
+             (if (and (> (abs (- w y)) 0.1) (<= (abs (- w y)) 1.0))
+               (setq notes (append notes (list (strcat "CHECK: edges " (itoa (1+ (car e))) " and " (itoa (1+ (car x)))
+                                                       " are " (rtos w 2 2) " m apart, close to " (rtos y 2 2)
+                                                       " but not it: is the drawing off?")))))))))
 
      ;; ---- 2. labels and split lines ----
      (setq labs (mapcar '(lambda (e) (if (nth 7 e) "side" "variable")) edl))
@@ -805,7 +826,10 @@
            (setq notes (append notes (list (strcat "CHECK: nothing straight across from edge " (itoa (1+ (car (cadr x)))))))))))
 
      ;; width change at a bend between two edges that both have partners: corner to corner
-     (setq i 0)
+     ;; Corner-to-corner lines go in first. A square-across line from a corner that a
+     ;; corner-to-corner line already reaches is dropped: two lines from one corner leave a
+     ;; sliver between them (26011); the bay keeps it (B36).
+     (setq i 0 sq nil c2c nil)
      (while (< i n)
        (setq f (rem (1+ i) n))
        (if (and (ed:pr edl i) (ed:pr edl f)
@@ -816,10 +840,15 @@
            (cond ((= (rem (1+ of) n) oe) (setq cc (nth 1 (nth oe edl))))
                  ((= (rem (1+ oe) n) of) (setq cc (nth 1 (nth of edl)))))
            (if cc
-             (setq splits (ed:addsplit splits (nth 2 (nth i edl)) cc "width change at a bend: corner to corner" pts))
+             (setq splits (ed:addsplit splits (nth 2 (nth i edl)) cc "width change at a bend: corner to corner" pts)
+                   c2c (cons (nth 2 (nth i edl)) (cons cc c2c)))
              (if (setq h (ed:ray (nth 2 (nth i edl)) (nth 6 (nth i edl)) 0.01 edl))
-               (setq splits (ed:addsplit splits (nth 2 (nth i edl)) (caddr h) "width change at a bend: square across" pts))))))
+               (setq sq (cons (list (nth 2 (nth i edl)) (caddr h)) sq))))))
        (setq i (1+ i)))
+     (foreach s (reverse sq)
+       (if (vl-some '(lambda (c) (< (distance c (car s)) 0.01)) c2c)
+         (setq notes (append notes (list "Width change at a bend: a square-across line dropped, its corner already has a corner-to-corner line (no sliver) (B36)")))
+         (setq splits (ed:addsplit splits (car s) (cadr s) "width change at a bend: square across" pts))))
 
      ;; ---- short road from the pad to an existing road (B27) ----
      ;; Four edges, all with partners: the shape alone has no road end. If an edge lies along the pad
