@@ -47,7 +47,9 @@
 ;;;      (a stepped end - two parallel end edges with a jog between - goes on to the far one: B31)
 ;;;   5. lists everything, with the pieces added up like the Area Required table (Length = the
 ;;;      generated centreline cut at the split lines) and a self-check
-;;; Layers "AI Test Edges" and "AI Test Pieces" do not plot. One UNDO removes it all.
+;;;   6. labels every cut corner outside the outline, along the cut, as drafters do: "15x15 Cut Corner"
+;;;      (layer "AI Test Labels"; a cut corner drawn as two lines gets one label)
+;;; Test layers ("AI Test ...") do not plot. One UNDO removes it all.
 ;;; Report saved to Documents\AreaInfo\<drawing> - EDGES.txt and opened in Notepad.
 
 (vl-load-com)
@@ -91,6 +93,15 @@
 (defun ed:text (p s h col lay)
   (entmake (list '(0 . "TEXT") (cons 8 lay) (cons 10 p) (cons 11 p) (cons 40 h)
                  (cons 1 s) '(72 . 1) '(73 . 2) (cons 62 col))))
+
+(defun ed:textr (p s h col lay ang)                           ; text centred on p, turned to ang (kept readable)
+  (if (> (cos ang) -1e-9) nil (setq ang (+ ang pi)))
+  (if (and (< (abs (cos ang)) 1e-9) (< (sin ang) 0)) (setq ang (+ ang pi)))
+  (entmake (list '(0 . "TEXT") (cons 8 lay) (cons 10 p) (cons 11 p) (cons 40 h) (cons 50 ang)
+                 (cons 1 s) '(72 . 1) '(73 . 2) (cons 62 col))))
+(defun ed:num (x / s)                                          ; 10.0 -> "10", 12.5 -> "12.5"
+  (setq s (rtos x 2 1))
+  (if (wcmatch s "*.0") (substr s 1 (- (strlen s) 2)) s))
 
 (defun ed:line (p q col)
   (entmake (list '(0 . "LINE") '(8 . "AI Test Edges") (cons 10 p) (cons 11 q) (cons 62 col))))
@@ -918,6 +929,22 @@
        (setq col (cdr (assoc (nth (car e) labs) '(("side" . 6) ("cut corner" . 4) ("end" . 3) ("step" . 5) ("variable" . 7)))))
        (ed:text (list (+ (car pA) (* 3.0 (car (nth 6 e)))) (+ (cadr pA) (* 3.0 (cadr (nth 6 e)))))
                 (itoa (1+ (car e))) 2.0 col "AI Test Edges"))
+     ;; cut corner labels, outside the outline along the cut: "10x10 Cut Corner" (ground metres)
+     (ed:layer "AI Test Labels" 4)
+     ;; A cut corner drawn as two lines (end cut corner that sticks out, 26095): one label, on the line
+     ;; whose legs are whole 5 m sizes.
+     (foreach e edl
+       (setq lg (ed:legs edl (car e) (rem (+ (car e) n -1) n) (rem (1+ (car e)) n)))
+       (if (and (= (nth (car e) labs) "cut corner")
+                (or (not (or (= (nth (rem (+ (car e) n -1) n) labs) "cut corner") (= (nth (rem (1+ (car e)) n) labs) "cut corner")))
+                    (and lg (ed:round5 (/ (car lg) csf)) (ed:round5 (/ (cadr lg) csf)))))
+         (progn
+           (setq pA (list (/ (+ (car (nth 1 e)) (car (nth 2 e))) 2.0) (/ (+ (cadr (nth 1 e)) (cadr (nth 2 e))) 2.0))
+                 pA (list (- (car pA) (* 3.0 (car (nth 6 e)))) (- (cadr pA) (* 3.0 (cadr (nth 6 e))))))
+           (if (setq x (cdr (assoc (car e) cutsz)))              ; size found by the rule (also where the road narrows without turning)
+             (setq lg (list (atof x) (atof (substr x (+ 4 (vl-string-search " x " x)))))))
+           (ed:textr pA (if lg (strcat (ed:num (/ (car lg) csf)) "x" (ed:num (/ (cadr lg) csf)) " Cut Corner") "Cut Corner")
+                     2.0 4 "AI Test Labels" (angle (nth 1 e) (nth 2 e))))))
      ;; the lines across the road the centreline goes through the middle of (grey);
      ;; the centreline itself is drawn per piece below
      (ed:layer "AI Test Centreline" 7)
