@@ -10,6 +10,9 @@
 ;;;                             the turn (any size: 10 x 10 or 10 x 15), same width on both sides
 ;;;                             at an end: the side carried straight on lands on a corner of the end;
 ;;;                             the edges outside that line are the cut corner
+;;;                             where the road narrows without turning: a short slant (fixed width
+;;;                             before and after, no longer along the road than the narrower road is
+;;;                             wide) is a cut corner too, e.g. 5 x 2.5 (B37); size not whole 2.5 m = CHECK
 ;;;        end        (green)   a run of edges with no partner where the road turns round
 ;;;                             (the edge before the run and the edge after it are partners)
 ;;;        step       (blue)    a run square across the road (80 deg or more) between two widths:
@@ -25,6 +28,9 @@
 ;;;                                       one line per corner, so no sliver is left (B36)
 ;;;        width change at a cut corner -> outer corner to the end of the cut on the wider side:
 ;;;                                       the cut corner goes with the narrower road (B26)
+;;;        short slant (B37)           -> wide end of the cut to straight across from its narrow end;
+;;;                                       both sides narrowing at one place: one line straight across
+;;;                                       between the two wide ends (both go with the narrower road)
 ;;;        end with an edge under 25 deg to the road that runs along it farther than the road is wide
 ;;;                                    -> the road narrows there; that bit is Variable. Cut: corner to
 ;;;                                       corner (B23) unless a corner is the pointed tip of the road
@@ -45,10 +51,13 @@
 ;;;      ends of the cut), straight middle to middle, out to the outline at both ends
 ;;;      (where that straight line would leave the road, it follows the middle of the road: B30)
 ;;;      (a stepped end - two parallel end edges with a jog between - goes on to the far one: B31)
+;;;      (a wide end that bends away, where the straight line would leave through a side of the end:
+;;;       halfway between the two sides of the end to the middle of the end edge, the one running
+;;;       across the road within 15 deg of the line across the end: B38, 26105)
 ;;;   5. lists everything, with the pieces added up like the Area Required table (Length = the
 ;;;      generated centreline cut at the split lines) and a self-check
 ;;;   6. labels every cut corner outside the outline, along the cut, as drafters do: "15x15 Cut Corner"
-;;;      (layer "AI Test Labels"; a cut corner drawn as two lines gets one label)
+;;;      (layer "AI Test Labels"; a cut corner drawn as two lines gets one label; bigger number first: B39)
 ;;; Test layers ("AI Test ...") do not plot. One UNDO removes it all.
 ;;; Report saved to Documents\AreaInfo\<drawing> - EDGES.txt and opened in Notepad.
 
@@ -151,11 +160,12 @@
             x (list (+ (car A) (* x (car ud))) (+ (cadr A) (* x (cadr ud)))))
       (list (distance x A) (distance x B) (distance A B)))))
 (defun ed:round5 (x) (<= (abs (- x (* 5.0 (fix (+ (/ x 5.0) 0.5))))) 0.15))
-(defun ed:bigcut (lg)                                          ; a cut corner: legs 10 m or more (a 5 x 5 taper is not one), whole
+(defun ed:tidy (x) (<= (abs (- x (* 2.5 (fix (+ (/ x 2.5) 0.5))))) 0.15))   ; whole 2.5 m (5 x 2.5, 5 x 5)
+(defun ed:bigcut (lg)                                          ; a cut corner by size alone: legs 10 m or more, whole
   (and lg (>= (car lg) 9.9) (>= (cadr lg) 9.9)                 ; sizes (multiples of 5 m, as drafters lay them out: 10 x 10,
        (ed:round5 (car lg)) (ed:round5 (cadr lg))              ; 15 x 15, 20 x 15, 20 x 20), and the cut is the longest side
        (<= (car lg) (+ (caddr lg) 0.01)) (<= (cadr lg) (+ (caddr lg) 0.01))))
-(defun ed:sz (lg) (strcat (rtos (car lg) 2 1) " x " (rtos (cadr lg) 2 1)))
+(defun ed:sz (lg) (strcat (rtos (max (car lg) (cadr lg)) 2 1) " x " (rtos (min (car lg) (cadr lg)) 2 1)))   ; bigger first (B39: 25420 "20x15")
 
 (defun ed:toroad (edl k r / x)                                 ; angle between edge k and road edge r, 0..90
   (setq x (ed:adiff (nth 5 (nth k edl)) (nth 5 (nth r edl))))
@@ -346,6 +356,30 @@
             out (list (+ (car (nth 1 e)) (* tt (car (nth 4 e)))) (+ (cadr (nth 1 e)) (* tt (cadr (nth 4 e))))))))
   out)
 
+;; a wide end that bends away (26105): the end edge is the one running across the road like the line
+;; across the end (eb's end to ea's start). If the straight line out would leave through another edge,
+;; walk halfway between the two sides of the end to the middle of the end edge, every 2 m or so (B38).
+;; Returns the points from the road towards the end edge, or nil.
+(defun ed:blobEnd (r hitk edl cum per n / ids i f best a u s1 d1 s2 d2 k j out fw2)
+  (defun fw2 (a b) (rem (+ (- b a) per per) per))
+  (setq ids (list (car r)) i (car r))
+  (while (/= i (cadr r)) (setq i (rem (1+ i) n) ids (append ids (list i))))
+  (setq u (ed:unit (nth 2 (nth (caddr r) edl)) (nth 1 (nth (cadddr r) edl))) best 999.0)
+  (foreach x ids
+    (setq a (ed:adiff (nth 5 (nth x edl)) (/ (* 180.0 (angle '(0 0) u)) pi)))
+    (if (> a 90.0) (setq a (- 180.0 a)))
+    (if (< a best) (setq best a f x)))
+  (if (and f (< best 15.0) (/= f hitk) (member hitk ids) (/= f (car r)) (/= f (cadr r)))
+    (progn
+      (setq s1 (nth (car r) cum) d1 (fw2 s1 (nth f cum))
+            s2 (nth (cadddr r) cum) d2 (fw2 (+ (nth f cum) (nth 3 (nth f edl))) s2)
+            k (max 2 (fix (/ (max d1 d2) 2.0))) j 1)
+      (while (<= j k)
+        (setq out (cons (ed:mid (ed:posPt (+ s1 (* d1 (/ (float j) k))) edl cum per)
+                                (ed:posPt (- s2 (* d2 (/ (float j) k))) edl cum per)) out)
+              j (1+ j)))
+      (reverse out))))
+
 (defun ed:gencl (edl runs labs splits n csf ncuts / cum s per ends xl i f v hit x y c r1 r2 sL0 sR0 span fw ky ms out nts m h e p sp r sa sb oe dL dR k j)
   (setq s 0.0)
   (foreach e edl (setq cum (append cum (list s)) s (+ s (nth 3 e))))
@@ -422,13 +456,19 @@
       (if (and (cdr out) (/= (car r1) (cadr r1)))
         (if (setq h (ed:stepEnd (car out) (cadr out) r1 edl n))
           (setq out (append (reverse h) out))
-          (if (setq h (ed:ray (car out) (ed:unit (cadr out) (car out)) 0.01 edl)) (setq out (cons (caddr h) out)))))
+          (if (setq h (ed:ray (car out) (ed:unit (cadr out) (car out)) 0.01 edl))
+            (if (setq m (ed:blobEnd r1 (cadr h) edl cum per n))
+              (setq out (append (reverse m) out))
+              (setq out (cons (caddr h) out))))))
       (if (and (cdr out) (/= (car r2) (cadr r2)))
         (progn
           (setq m (reverse out))
           (if (setq h (ed:stepEnd (car m) (cadr m) r2 edl n))
             (setq out (append out h))
-            (if (setq h (ed:ray (car m) (ed:unit (cadr m) (car m)) 0.01 edl)) (setq out (append out (list (caddr h))))))))
+            (if (setq h (ed:ray (car m) (ed:unit (cadr m) (car m)) 0.01 edl))
+              (if (setq m (ed:blobEnd r2 (cadr h) edl cum per n))
+                (setq out (append out m))
+                (setq out (append out (list (caddr h)))))))))
       (list out xl (reverse nts)))))
 
 (defun ed:opl (pl col lay)                                     ; open polyline
@@ -702,23 +742,42 @@
           (setq labs (ed:setn labs gs "cut corner") used (cons cc used)
                 splits (ed:addsplit splits cc (if (> (ed:gap edl eb) (ed:gap edl ea)) (nth 1 (nth gs edl)) (nth 2 (nth gs edl)))
                                     "width change at a cut corner: outer corner to the cut (goes with the narrower road)" pts)))
-         ;; cut corner where the road narrows without turning (26070: 10 x 10, 20 -> 10): the edges before
-         ;; and after run the same way; the cut is 10 m or more along AND across (a 5 x 5 taper stays
-         ;; Variable, B25). It goes with the narrower road (B26): split from the wide end of the cut to the
-         ;; point straight across from its narrow end.
+         ;; cut corner where the road narrows without turning (26070: 10 x 10, 20 -> 10; 26013: 5 x 2.5,
+         ;; 20 -> 15): one edge on its own, a fixed width before and after, the edges before and after run
+         ;; the same way (under 5 deg), and the cut runs along the road no more than the narrower road is
+         ;; wide (B37, replaces B25: real Variable stretches run 15.9 m and more). Sizes that are not whole
+         ;; 2.5 m get a CHECK note. It goes with the narrower road (B26): split from the wide end of the
+         ;; cut to the point straight across from its narrow end.
          ((and (= len 1) (not isend)
-               (< (ed:adiff (nth 5 pv) (nth 5 nx)) 0.5)
+               (< (ed:adiff (nth 5 pv) (nth 5 nx)) 5.0)
                (not (ed:samew edl eb ea csf))
                (setq x (ed:sub (nth 2 (nth gs edl)) (nth 1 (nth gs edl))))
-               (ed:bigcut (setq lg (list (abs (ed:dot x (nth 4 pv))) (abs (ed:crs x (nth 4 pv))) (distance (nth 1 (nth gs edl)) (nth 2 (nth gs edl)))))))
+               (setq lg (list (abs (ed:dot x (nth 4 pv))) (abs (ed:crs x (nth 4 pv))) (distance (nth 1 (nth gs edl)) (nth 2 (nth gs edl)))))
+               (> (cadr lg) 0.5) (> (car lg) 0.5)                     ; a slant, not a step (square across)
+               (<= (car lg) (+ (min (ed:gap edl eb) (ed:gap edl ea)) 0.01)))
           (setq labs (ed:setn labs gs "cut corner") cutsz (cons (cons gs (ed:sz lg)) cutsz))
+          (if (not (and (ed:tidy (/ (car lg) csf)) (ed:tidy (/ (cadr lg) csf))))
+            (setq notes (append notes (list (strcat "CHECK: short slant at edge " (itoa (1+ gs)) " is a cut corner of "
+                                                    (rtos (/ (car lg) csf) 2 1) " x " (rtos (/ (cadr lg) csf) 2 1)
+                                                    ", not whole 2.5 m: is the drawing off? (B37)")))))
           (if (> (ed:gap edl eb) (ed:gap edl ea))
             (setq pA (nth 1 (nth gs edl)) qB (nth 2 (nth gs edl)) h (ed:ray qB (nth 6 nx) 0.01 edl))
             (setq pA (nth 2 (nth gs edl)) qB (nth 1 (nth gs edl)) h (ed:ray qB (nth 6 pv) 0.01 edl)))
+          ;; both sides narrow here (a short slant facing this one, 26013): one line straight across
+          ;; between the two wide ends, both cut corners go with the narrower road (B37)
+          (if (and h (vl-some '(lambda (j) (and (not (ed:pr edl j))            ; lands on a slant, or on its end
+                                                (or (= j (cadr h)) (< (distance (caddr h) (nth 1 (nth j edl))) 0.05)
+                                                    (< (distance (caddr h) (nth 2 (nth j edl))) 0.05))))
+                              (list (cadr h) (rem (+ (cadr h) n -1) n) (rem (1+ (cadr h)) n)))
+                   (setq h2 (ed:ray pA (nth 6 (if (> (ed:gap edl eb) (ed:gap edl ea)) pv nx)) 0.01 edl)))
+            (setq splits (ed:addsplit splits pA (caddr h2) "both sides narrow: straight across between the wide ends of the two cut corners (they go with the narrower road)" pts)
+                  h nil h2 T))
+          (if (= h2 T)
+            (setq h2 nil)
           (if h
             (setq splits (ed:addsplit splits pA (caddr h) "width change at a cut corner: wide end of the cut to straight across from its narrow end (goes with the narrower road)" pts)
                   ncuts (cons (list (caddr h) pA qB) ncuts))
-            (setq notes (append notes (list (strcat "CHECK: nothing straight across from the cut corner at edge " (itoa (1+ gs))))))))
+            (setq notes (append notes (list (strcat "CHECK: nothing straight across from the cut corner at edge " (itoa (1+ gs)))))))))
          ;; any other edge on its own that cuts off a corner of 10 m or more (25305: 10 x 10 sticking out
          ;; where the road meets the old road): a cut corner, it goes with the piece it is in
          ((and (= len 1) (not isend) (ed:bigcut (setq lg (ed:legs edl gs eb ea))))
@@ -943,7 +1002,7 @@
                  pA (list (- (car pA) (* 3.0 (car (nth 6 e)))) (- (cadr pA) (* 3.0 (cadr (nth 6 e))))))
            (if (setq x (cdr (assoc (car e) cutsz)))              ; size found by the rule (also where the road narrows without turning)
              (setq lg (list (atof x) (atof (substr x (+ 4 (vl-string-search " x " x)))))))
-           (ed:textr pA (if lg (strcat (ed:num (/ (car lg) csf)) "x" (ed:num (/ (cadr lg) csf)) " Cut Corner") "Cut Corner")
+           (ed:textr pA (if lg (strcat (ed:num (/ (max (car lg) (cadr lg)) csf)) "x" (ed:num (/ (min (car lg) (cadr lg)) csf)) " Cut Corner") "Cut Corner")
                      2.0 4 "AI Test Labels" (angle (nth 1 e) (nth 2 e))))))
      ;; the lines across the road the centreline goes through the middle of (grey);
      ;; the centreline itself is drawn per piece below
